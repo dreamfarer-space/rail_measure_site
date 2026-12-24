@@ -2,84 +2,79 @@
 title: Defect recognition
 nav: Defect recognition
 kicker: Measurement 03
-lede: A fine-tuned vision transformer screens elevator components for mechanical wear, structural deformation, and contamination directly on edge compute.
+lede: A fine-tuned DINOv2 vision transformer screens elevator components for mechanical wear, corrosion, deformation, and rope damage directly on edge compute.
 meta: DINOv2 ViT-S/14 · 8 classes · RKNN / ONNX / OpenCV
 ---
 
 ## Classifier {#classifier}
 
-Defect screening is powered by a fine-tuned DINOv2 ViT-S/14 visual transformer running on Node 2. The network processes images as a whole-frame classification task rather than patch detection. Input frames are resized directly to 224×224 pixels without center cropping or edge clipping, ensuring that peripheral structural elements, fasteners, and bracket geometry remain visible within the receptive field.
+Defect screening runs a fine-tuned DINOv2 ViT-S/14 vision transformer (`vit_small_patch14_dinov2.lvd142m`) on Node 2. Frames are resized directly to 224×224 without center cropping so peripheral bolts, guide-shoe clips, and rail edges stay inside the receptive field.
 
-To remove external preprocessing dependencies, input normalization and the final softmax layer are embedded in the exported model graph. This reduces runtime differences; agreement between backends is still checked separately.
+Input normalization and final softmax are embedded inside the exported ONNX graph (`models/elevator_defects.onnx`), reducing preprocessing drift across runtimes. Even so, `DefectDetector._to_probs()` enforces strict `float64` simplex normalization driven by `.model_card.json`'s `"output"` field (`"probabilities"` vs `"logits"`, with a tight `±2e-3` gate when unannotated)—preventing FP16 quantization jitter or all-positive logits from distorting `1 − P(normal)` (a bug first caught by Hypothesis property testing).
 
 ::: note 1
-embedding normalization and softmax inside the graph removes preprocessing differences between runtimes; backend agreement is verified, not assumed
+embedding normalization and softmax removes preprocessing drift, while float64 simplex validation guards against FP16 quantization bias across NPU and CPU backends
 :::
 
-The system computes an overall anomaly score defined as `Anomaly score = 1 − P(normal)`. If the anomaly score meets or exceeds the default threshold of 0.5 (configurable via `anomaly_threshold`), the frame is flagged as an anomaly, and the model evaluates the most probable defect category.
+An image's overall anomaly score is `1 − P(normal)`. When it meets or exceeds `anomaly_threshold` (default `0.5`, read from the model card or config), the frame is flagged `abnormal` and defect classes are ranked among the seven non-normal categories. If the top defect class accounts for less than `confidence_threshold` (`0.5`) of the anomaly mass (`P(top) / (1 − P(normal)) < 0.5`), the verdict is flagged **undetermined** rather than guessing a specific defect type.
 
-To prevent erratic classification when the network detects an irregular visual pattern but lacks strong class confidence, the system evaluates the top defect probability relative to the overall anomaly probability. If the top defect class accounts for less than 0.5 of the anomaly probability (`confidence_threshold: 0.5`), the prediction is categorized as "undetermined" rather than assigning a dubious defect label.
+[[figure:defect-lab]]
 
 ## Eight classes {#eight-classes}
 
-The classifier categorizes hoistway conditions into eight operational classes covering standard elevator inspection criteria:
+The model classifies each frame into one normal class and seven inspection defect categories. Training counts reflect the 223 human-reviewed field photographs recorded in `models/elevator_defects.model_card.json`—the pronounced class imbalance (from 8 spacing samples to 35 rust samples) directly explains why macro-F1 sits well below binary anomaly AUROC.
 
-1. Normal: components exhibiting expected mechanical configuration, clean surfaces, and correct clearances without visible distress.
-2. Spacing / engagement: improper mechanical gaps between guide shoes and rail blades, misaligned interlocks, or irregular gear mesh.
-3. Deformation, cracking, or aging: bent bracket flanges, structural metal fatigue cracks, or aged, brittle rubber vibration dampers.
-4. Missing or loose parts: absent bolts, loosened lock nuts, displaced retaining clips, or unseated guide clips.
-5. Oil sludge, dirt, or foreign objects: heavy accumulation of contaminated grease, fallen construction debris, or foreign obstructions in rail crevices.
-6. Rust: surface oxidation, pitting corrosion on brackets, or structural rust along hoistway steelwork.
-7. Wear: localized metal loss, grooving along rail friction faces, or scuffed guide liners.
-8. Wire rope damage: broken wire strands, crown wire abrasions, rope necking, or core protrusion.
-
-| Class identifier | Visual description | Typical inspection focus |
-|---|---|---|
-| normal | Pristine or correctly maintained component | Guide rails, shoes, brackets |
-| clearance_engagement | Incorrect mechanical spacing or misalignment | Guide shoe clearance, door sills |
-| deformation_crack_aging | Plastic deformation, fatigue cracks, aging | Rail joints, mounting brackets |
-| missing_loose_part | Fasteners missing or visibly backed out | Fishplate bolts, clip assemblies |
-| oil_dirt | Sludge accumulation, debris, foreign matter | Rail base, pit equipment |
-| rust_corrosion | Oxidation, surface scaling, pitting | Guide rail bases, bracket steel |
-| wear | Friction loss, surface scoring, stepped wear | Rail working face, guide inserts |
-| wire_rope_damage | Crown wire breaks, abrasion, rope deformation | Suspension ropes, governor ropes |
+| Class identifier | Samples | Visual description | Typical inspection focus |
+|---|---:|---|---|
+| normal | 103 | Clean or properly maintained component | Post-repair tickets, healthy rails and brackets |
+| rust_corrosion | 35 | Oxidation, surface scaling, pitting | Guide-rail bases, bracket steelwork |
+| oil_dirt | 24 | Heavy sludge accumulation, debris, foreign matter | Rail bases, pit and sill crevices |
+| wire_rope_damage | 22 | Broken wire strands, crown abrasion, necking | Suspension and governor wire ropes |
+| deformation_crack_aging | 12 | Bent flanges, fatigue cracks, brittle rubber | Rail joints, mounting brackets, dampers |
+| missing_loose_part | 10 | Missing fasteners, backed-out bolts, loose clips | Fishplate bolts, guide-clip assemblies |
+| wear | 9 | Localized metal loss, scoring, stepped wear | Rail working faces, guide-shoe liners |
+| clearance_engagement | 8 | Improper mechanical spacing or misalignment | Guide-shoe clearance, interlocks, door sills |
 
 [[figure:defect-gallery]]
 
-The gallery above shows one real training photograph per class, resized to 900 px and drawn from field maintenance archives. In the training copies, service watermarks, timestamps, and manual annotation circles were scrubbed so the transformer could not learn from them.
+The gallery above shows one real training photograph per class, resized to 900 px from field maintenance archives. Service watermarks, timestamps, and red annotation circles were scrubbed from the cleaned training copies so the backbone could not shortcut on ticket markings; final fine-tuning runs 60 epochs on cleaned copies followed by 20 epochs with supplied originals included (`EMA` weights).
 
 ## Metrics {#metrics}
 
-The training dataset consists of 223 human-reviewed photographs (103 verified normal components and 120 verified defect cases), supplemented by original service tickets containing timestamps and maintenance annotations. Normal samples were extracted from post-repair verification photographs in maintenance tickets and baseline hoistway surveys, ensuring authentic component backgrounds.
+All 223 photographs (103 normal, 120 defect) were reviewed individually—excluding electrical faults, control panels, paper forms, and normal rail-face lubrication film. Normal examples came from post-repair verification photographs in 139 maintenance tickets and clean hoistway surveys so backgrounds match real elevator shafts.
 
-Evaluation was conducted using grouped 5-fold cross-validation. The grouping strategy strictly segregated near-duplicate images, before-and-after maintenance photograph pairs, and images captured during the same maintenance visit into the same fold, preventing cross-fold visual leakage.
+Generalization was estimated using **grouped 5-fold cross-validation**, locking near-duplicates, before-and-after repair pairs from the same ticket, and photos from the same visit into a single fold to eliminate visual leakage.
 
 ::: note 2
-grouped cross-validation isolates before-and-after repair photo pairs into single folds to prevent visual leakage across validation splits
+grouped cross-validation keeps before-and-after repair photo pairs in the same fold so background memorization cannot inflate validation scores
 :::
 
-Validation using frozen DINOv2 ViT-S/14 features coupled to a linear evaluation head established the baseline performance:
+Frozen DINOv2 ViT-S/14 features with a logistic-regression head established the cross-validated lower bound recorded in `models/elevator_defects.model_card.json`:
 
-- Normal versus anomaly detection achieved an AUROC of 0.93.
-- Overall 8-class top-1 accuracy reached 0.64.
-- Specific defect-type top-1 accuracy reached 0.59.
+| Metric (grouped 5-fold CV lower bound) | Value | Scope |
+|---|---:|---|
+| Normal vs anomaly AUROC | 0.93 | Binary screening separation |
+| Defect recall at 90% normal specificity | 0.817 | Operating point sensitivity |
+| Overall 8-class top-1 accuracy | 0.637 | All 8 classes combined |
+| Defect-type top-1 accuracy | 0.592 | Specific defect class among anomalies |
+| Macro-F1 (8 classes) | 0.481 | Sensitive to rare classes (8–12 samples) |
 
-Given the modest size of the 223-image verified dataset, these performance metrics feature wide statistical error bounds. The fully fine-tuned end-to-end model is designed to match or exceed these linear probe benchmarks.
+With only 223 images across eight classes, statistical error bars remain wide. The model card also logs a training-set sanity check (`100%` top-1 across ONNX Runtime and OpenCV DNN, max normal anomaly `0.338`, min defect anomaly `0.859`), explicitly noting that training-photo recall measures runtime parity rather than unseen-site generalization.
 
 ## Running it {#running-it}
 
-The defect detection service dynamically selects the highest-performance inference backend available on Node 2, executing through three backends in strict priority order:
+`rail_measure/spatial/defect_detection.py` loads the first available inference backend in strict priority order (`backend: auto`):
 
-1. RKNN: utilizes the dedicated hardware NPU of the Lubancat RK3588, executing an FP16 quantized model for maximum throughput and minimal CPU loading.
-2. ONNX Runtime: executes on CPU, configured by default to use 2 worker threads (`threads: 2`) to ensure sufficient CPU capacity remains available for simultaneous stereo depth fusion.
-3. OpenCV DNN: functions as an automated fallback engine, ensuring continuous operation even on lightweight hardware where specialized runtimes are absent.
+1. **RKNN (RK3588 NPU)**: runs `models/elevator_defects.rknn` (FP16 by default) and feeds `uint8 NHWC` batches directly into the NPU without host `float32` NCHW conversion overhead.
+2. **ONNX Runtime (CPU)**: defaults to `threads: 2`, leaving CPU headroom for concurrent 800P stereo depth and MJPEG streaming.
+3. **OpenCV DNN**: zero-extra-dependency fallback, cross-checked against ONNX Runtime in automated tests.
 
-During live video inspection from Cart B, the system applies exponential temporal smoothing with a weighting factor of 0.5 across consecutive frames, suppressing transient single-frame false alarms caused by lighting flicker or motion blur. For offline analysis, inspectors can upload static photos from a phone or laptop directly to `/api/defects/detect_image`. Single-photo uploads bypass temporal smoothing and execute immediate inference without requiring camera hardware to be connected.
+Optional inference modes trade latency for recall: `tta: hflip` averages original and horizontally flipped views (2× cost), and `wide_frame_crops: true` evaluates the full frame plus left and right square crops on wide imagery, returning the **most suspicious view (`argmin P(normal)`)** (3× cost).
+
+During live auto-detection from Cart B (default every 2 s), exponential temporal smoothing (`temporal_smoothing: 0.5`, resetting after a 10 s gap) suppresses single-frame lighting flicker while preserving the probability simplex. Manual single-frame checks and multi-photo batch uploads (`/api/defects/detect_image`, up to 30 MB per file with pre-decode header guards enforcing `≤ 4096×4096` and `≤ 16.77M` pixels) bypass temporal smoothing and work without a camera attached. All detections accumulate as **multi-defect session records** (`session.defects`) with persisted evidence images (`defect_result_*`, `defect_upload_*`) pinned against cleanup and summarized into the offline Markdown screening reports.
 
 ## Limits {#limits}
 
-The visual classifier functions as a whole-frame image screener; it does not output bounding boxes or pixel masks to localize defects within the scene. An alert indicates that anomalous visual features exist within the frame, requiring the inspector to examine the physical component directly.
+The classifier is a whole-frame screener (`localization_boxes_available: false`): it never draws bounding boxes or pixel masks around a defect. An alert only signals that something in the frame warrants direct inspection.
 
-Furthermore, the model only recognizes the eight discrete classes present in its training distribution. Unusual structural anomalies, uncataloged electrical faults, or novel component designs will either be flagged as undetermined or missed entirely.
-
-Most critically, negative classification does not constitute regulatory acceptance: the absence of a defect alarm cannot be used as legal proof of hoistway integrity. All screening outputs must be verified and signed off by a licensed human inspector.
+The network knows only the eight classes in its training set; novel hardware, electrical faults, or uncataloged failure modes will either fall into `undetermined` or pass unnoticed. Above all, a `normal` verdict is never regulatory acceptance: every hoistway component still requires direct visual inspection and sign-off by a licensed inspector.

@@ -1,23 +1,42 @@
 // Figure core shared by the spot lab and the quality-gate figure: a JavaScript port of
-// detect_spot() and average_spot_detail() from try_valuelock.py, plus the synthetic paper
-// frames of tests/test_verticality_vision.py that issues #20 and #25 used for their probes.
-// The functions are exported for build.test.mjs and inlined into the page as source text.
+// detect_spot() (rail_measure/verticality/spot_detection.py) and average_spot_detail()
+// (rail_measure/verticality/spot_filter.py), plus the synthetic paper frames used for
+// issues #20, #25, #50, and #89. Exported for build.test.mjs and inlined into the page.
 
 export const DETECTION = {
   min_contrast: 25, noise_k: 6, min_area: 4, max_area: 6000, max_aspect: 3, min_fill: 0.3,
   min_green_excess: 10, saturation_level: 250, max_saturated_frac: 0.2, min_halo_px: 8,
   track_gate_px: 40, max_competing_ratio: 0.5,
+  local_bg: true, chroma: true, dark_edge: true,
 };
 
 export const AVERAGING = {
-  window_sec: 0.5, min_samples: 5, mad_k: 3.5, mad_floor_px: 0.5, max_outlier_fraction: 0.15,
-  max_std_px: 2.5, max_drift_px: 2, drift_t: 3,
+  window_sec: 0.5, min_samples: 5, mad_k: 3.5, mad_floor_px: 0.5, fine_mad_floor_px: 0.2,
+  max_outlier_fraction: 0.15, max_std_px: 2.5, max_drift_px: 2, max_drift_rate_px_s: 3.5,
+  min_span_sec: 0.1, drift_t: 3, tukey_c: 4.685,
 };
 
-// Rules before the fixes. #20 (8024a2b) added the halo, tracking, clip and stillness gates;
-// #25 (246252b) raised the MAD floor from 0.1 px and capped the rejected fraction at 15%.
-export const BEFORE_20 = { detect: { legacy: true }, average: { mad_floor_px: 0.1, max_outlier_fraction: -1, max_std_px: 0, max_drift_px: 0 } };
-export const BEFORE_25 = { detect: {}, average: { mad_floor_px: 0.1, max_outlier_fraction: -1 } };
+// Historical rule snapshots for side-by-side probe comparisons:
+// #20 added halo, tracking, clip and stillness gates;
+// #25 raised the MAD floor from 0.1 to 0.5 px and capped outlier culling at 15%;
+// #50 added 4x morphological local background and dark paper-edge clip detection;
+// #89/#96 added chroma-gain centroid weights, min span, drift rate, and Tukey biweight mean.
+export const BEFORE_20 = {
+  detect: { legacy: true, local_bg: false, chroma: false, dark_edge: false },
+  average: { mad_floor_px: 0.1, fine_mad_floor_px: 0, max_outlier_fraction: -1, max_std_px: 0, max_drift_px: 0, max_drift_rate_px_s: 0, min_span_sec: 0 },
+};
+export const BEFORE_25 = {
+  detect: { local_bg: false, chroma: false, dark_edge: false },
+  average: { mad_floor_px: 0.1, fine_mad_floor_px: 0, max_outlier_fraction: -1, max_drift_rate_px_s: 0, min_span_sec: 0 },
+};
+export const BEFORE_50 = {
+  detect: { local_bg: false, chroma: false, dark_edge: false },
+  average: { fine_mad_floor_px: 0, max_drift_rate_px_s: 0, min_span_sec: 0 },
+};
+export const BEFORE_89 = {
+  detect: { chroma: false },
+  average: { fine_mad_floor_px: 0, max_drift_rate_px_s: 0, min_span_sec: 0 },
+};
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -62,9 +81,15 @@ export function addSpot(f, cx, cy, sigma = 6, amp = [60, 400, 90]) {
   return f;
 }
 
-/** img[y0:y1, x0:x1] = value, as in the probes. */
+/** img[y0:y1, x0:x1] = value (number or [b, g, r]). */
 export function fillRect(f, x0, y0, x1, y1, value = 255) {
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) for (let c = 0; c < 3; c++) f.ch[c][y * f.w + x] = value;
+  const bgr = Array.isArray(value) ? value : [value, value, value];
+  const xa = Math.max(0, Math.floor(x0)), xb = Math.min(f.w, Math.ceil(x1));
+  const ya = Math.max(0, Math.floor(y0)), yb = Math.min(f.h, Math.ceil(y1));
+  for (let y = ya; y < yb; y++) for (let x = xa; x < xb; x++) {
+    const i = y * f.w + x;
+    for (let c = 0; c < 3; c++) f.ch[c][i] = bgr[c];
+  }
   return f;
 }
 
@@ -84,27 +109,152 @@ function median(values) {
   return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
 }
 
+function percentile(values, pct) {
+  const s = Float64Array.from(values).sort();
+  const i = (pct / 100) * (s.length - 1);
+  const lo = Math.floor(i), hi = Math.ceil(i);
+  return s[lo] + (s[hi] - s[lo]) * (i - lo);
+}
+
+// Separable 1D morphological min/max filter in O(W*H) using a sliding monotonic deque.
+function morph1D(src, w, h, k, isMax, horiz) {
+  const r = k >> 1;
+  const out = new Uint8Array(w * h);
+  const q = new Int32Array(Math.max(w, h) + k);
+  if (horiz) {
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      let head = 0, tail = 0;
+      for (let x = -r; x < w + r; x++) {
+        const cx = x < 0 ? 0 : x >= w ? w - 1 : x;
+        const v = src[row + cx];
+        while (tail > head) {
+          const prev = src[row + Math.max(0, Math.min(w - 1, q[tail - 1]))];
+          if (isMax ? prev <= v : prev >= v) tail--; else break;
+        }
+        q[tail++] = x;
+        const outX = x - r;
+        if (outX >= 0 && outX < w) {
+          while (q[head] < outX - r) head++;
+          out[row + outX] = src[row + Math.max(0, Math.min(w - 1, q[head]))];
+        }
+      }
+    }
+  } else {
+    for (let x = 0; x < w; x++) {
+      let head = 0, tail = 0;
+      for (let y = -r; y < h + r; y++) {
+        const cy = y < 0 ? 0 : y >= h ? h - 1 : y;
+        const v = src[cy * w + x];
+        while (tail > head) {
+          const prev = src[Math.max(0, Math.min(h - 1, q[tail - 1])) * w + x];
+          if (isMax ? prev <= v : prev >= v) tail--; else break;
+        }
+        q[tail++] = y;
+        const outY = y - r;
+        if (outY >= 0 && outY < h) {
+          while (q[head] < outY - r) head++;
+          out[outY * w + x] = src[Math.max(0, Math.min(h - 1, q[head])) * w + x];
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function morphRect(src, w, h, k, isMax) {
+  return morph1D(morph1D(src, w, h, k, isMax, true), w, h, k, isMax, false);
+}
+
+function median3x3(src, w, h) {
+  const out = new Uint8Array(w * h);
+  const buf = new Uint8Array(9);
+  for (let y = 0; y < h; y++) {
+    const ym = y > 0 ? y - 1 : 0, yp = y + 1 < h ? y + 1 : h - 1;
+    for (let x = 0; x < w; x++) {
+      const xm = x > 0 ? x - 1 : 0, xp = x + 1 < w ? x + 1 : w - 1;
+      buf[0] = src[ym * w + xm]; buf[1] = src[ym * w + x]; buf[2] = src[ym * w + xp];
+      buf[3] = src[y * w + xm]; buf[4] = src[y * w + x]; buf[5] = src[y * w + xp];
+      buf[6] = src[yp * w + xm]; buf[7] = src[yp * w + x]; buf[8] = src[yp * w + xp];
+      buf.sort();
+      out[y * w + x] = buf[4];
+    }
+  }
+  return out;
+}
+
+/** 4x downsampled morphological opening background estimate (_estimate_local_background). */
+function estimateLocalBg(g, w, h, maxArea) {
+  const ds = Math.min(w, h) >= 16 ? 4 : 1;
+  const sw = Math.ceil(w / ds), sh = Math.ceil(h / ds);
+  const small = new Uint8Array(sw * sh);
+  for (let sy = 0; sy < sh; sy++) for (let sx = 0; sx < sw; sx++) small[sy * sw + sx] = g[sy * ds * w + sx * ds];
+  const diam = 2 * Math.sqrt(Math.max(1, maxArea) / Math.PI);
+  const k = Math.max(3, Math.ceil(diam / ds) | 1);
+  const smooth = Math.min(sw, sh) >= 3 ? median3x3(small, sw, sh) : small;
+  const bgS = morphRect(morphRect(smooth, sw, sh, k, false), sw, sh, k, true);
+  const bgHi = ds > 1 ? morphRect(bgS, sw, sh, 3, true) : Uint8Array.from(bgS);
+  const diff = new Float64Array(sw * sh);
+  for (let i = 0; i < diff.length; i++) diff[i] = small[i] - bgHi[i];
+  const medRes = median(diff);
+  const absDiff = new Float64Array(diff.length);
+  for (let i = 0; i < diff.length; i++) absDiff[i] = Math.abs(diff[i] - medRes);
+  const noise = median(absDiff) * 1.4826;
+  const shift = Math.max(0, medRes);
+  if (shift >= 0.5) {
+    const add = Math.round(shift);
+    for (let i = 0; i < bgHi.length; i++) bgHi[i] = Math.min(255, bgHi[i] + add);
+  }
+  const bgMap = new Uint8Array(w * h);
+  if (ds === 1) {
+    bgMap.set(bgHi);
+  } else {
+    for (let y = 0; y < h; y++) {
+      const fy = (y + 0.5) / ds - 0.5;
+      const y0 = Math.max(0, Math.min(sh - 1, Math.floor(fy)));
+      const y1 = Math.min(sh - 1, y0 + 1);
+      const wy = Math.max(0, Math.min(1, fy - y0));
+      for (let x = 0; x < w; x++) {
+        const fx = (x + 0.5) / ds - 0.5;
+        const x0 = Math.max(0, Math.min(sw - 1, Math.floor(fx)));
+        const x1 = Math.min(sw - 1, x0 + 1);
+        const wx = Math.max(0, Math.min(1, fx - x0));
+        const top = bgHi[y0 * sw + x0] * (1 - wx) + bgHi[y0 * sw + x1] * wx;
+        const bot = bgHi[y1 * sw + x0] * (1 - wx) + bgHi[y1 * sw + x1] * wx;
+        bgMap[y * w + x] = Math.round(top * (1 - wy) + bot * wy);
+      }
+    }
+  }
+  const bgLo = ds > 1 ? morphRect(bgS, sw, sh, 3, false) : bgS;
+  return { bgMap, bgLo, sw, sh, noise, ds };
+}
+
 /**
- * detect_spot(): candidates brighter than the paper, each checked for size, shape, halo and
- * colour; the best one is chosen by tracking or energy, then located by background-subtracted
- * intensity weighting. With params.legacy the pre-#20 rules apply: a fully saturated candidate
- * skips the colour test, there is no halo or tracking gate and nothing is marked clipped.
- * Returns null when no candidate survives; `considered` lists every component and its verdict.
+ * detect_spot(): local morphological opening background, size/shape/halo/colour gates,
+ * tracking/energy selection, chroma-gain-compensated centroid weights (suppressing white
+ * glare and ArUco black ink), and frame-edge + dark paper-edge clipping detection.
  */
 export function detectSpot(img, prev = null, params = {}) {
   const p = { ...DETECTION, ...params };
   const { w, h, g, r, b } = img;
-  const sample = [];
-  for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) sample.push(g[y * w + x]);
-  const background = median(sample);
-  const noise = median(sample.map((v) => Math.abs(v - background))) * 1.4826;
+  let bgMap, bgLo = null, sw = 0, sh = 0, ds = 1, noise = 0, globalBg = 0;
+  if (p.local_bg) {
+    ({ bgMap, bgLo, sw, sh, noise, ds } = estimateLocalBg(g, w, h, p.max_area));
+  } else {
+    const sample = [];
+    for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) sample.push(g[y * w + x]);
+    globalBg = median(sample);
+    noise = median(sample.map((v) => Math.abs(v - globalBg))) * 1.4826;
+    bgMap = null;
+  }
   const threshold = Math.max(p.min_contrast, p.noise_k * noise);
+  const bgAt = (idx) => (bgMap ? bgMap[idx] : globalBg);
 
   const labels = new Int32Array(w * h);
   const comps = [];
   const stack = new Int32Array(w * h);
   for (let i = 0; i < w * h; i++) {
-    if (labels[i] || g[i] - background <= threshold) continue;
+    if (labels[i] || g[i] - bgAt(i) <= threshold) continue;
     const id = comps.length + 1;
     let top = 0, area = 0, minx = w, miny = h, maxx = 0, maxy = 0;
     stack[top++] = i;
@@ -121,7 +271,7 @@ export function detectSpot(img, prev = null, params = {}) {
           const xx = x + dx;
           if (xx < 0 || xx >= w) continue;
           const k = yy * w + xx;
-          if (!labels[k] && g[k] - background > threshold) { labels[k] = id; stack[top++] = k; }
+          if (!labels[k] && g[k] - bgAt(k) > threshold) { labels[k] = id; stack[top++] = k; }
         }
       }
     }
@@ -145,7 +295,7 @@ export function detectSpot(img, prev = null, params = {}) {
         if (labels[k] !== c.label) continue;
         const gg = g[k];
         if (gg > peak) peak = gg;
-        energy += gg - background;
+        energy += Math.max(0, gg - bgAt(k));
         if (gg >= p.saturation_level) sat++;
         else { unsat++; ge += gg - Math.max(r[k], b[k]); }
       }
@@ -161,7 +311,7 @@ export function detectSpot(img, prev = null, params = {}) {
     candidates.push(cand);
     considered.push({ bbox: c.bbox, why: null, cand });
   }
-  if (!candidates.length) return { none: true, considered, background, threshold };
+  if (!candidates.length) return { none: true, considered, background: bgMap ? bgAt((h >> 1) * w + (w >> 1)) : globalBg, threshold };
 
   let best = null;
   let tracked = false;
@@ -180,20 +330,158 @@ export function detectSpot(img, prev = null, params = {}) {
   const pad = Math.max(2, Math.floor(0.25 * Math.max(bw, bh)));
   const xa = Math.max(0, x - pad), ya = Math.max(0, y - pad);
   const xb = Math.min(w, x + bw + pad), yb = Math.min(h, y + bh + pad);
-  let total = 0, sx = 0, sy = 0, edge = false;
-  for (let yy = ya; yy < yb; yy++) {
-    for (let xx = xa; xx < xb; xx++) {
-      const k = yy * w + xx;
+  const ww = xb - xa, wh = yb - ya, wn = ww * wh;
+  const rawW = new Float64Array(wn);
+  const validM = new Uint8Array(wn);
+  const coreM = new Uint8Array(wn);
+  let chromaGain = null;
+
+  if (p.chroma && !p.legacy) {
+    const rbWin = new Float64Array(wn), gWin = new Float64Array(wn), exWin = new Float64Array(wn);
+    const bgMask = new Uint8Array(wn);
+    let anyBg = false;
+    for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
+      const wi = ly * ww + lx, k = (ya + ly) * w + (xa + lx);
+      const gg = g[k], rb = 0.5 * (r[k] + b[k]), ex = gg - bgAt(k);
+      gWin[wi] = gg; rbWin[wi] = rb; exWin[wi] = ex;
+      if (labels[k] === best.label) coreM[wi] = 1;
+      if (labels[k] === 0 && ex < 0.5 * threshold) { bgMask[wi] = 1; anyBg = true; }
+    }
+    if (!anyBg) for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
+      const wi = ly * ww + lx;
+      if (labels[(ya + ly) * w + (xa + lx)] === 0) { bgMask[wi] = 1; anyBg = true; }
+    }
+    const unsatBg = [], fallbackBg = [];
+    if (anyBg) {
+      for (let wi = 0; wi < wn; wi++) {
+        if (!bgMask[wi] || rbWin[wi] < 10) continue;
+        fallbackBg.push(wi);
+        if (rbWin[wi] < 235 && gWin[wi] < 245) unsatBg.push(wi);
+      }
+    }
+    const refBg = unsatBg.length >= 8 ? unsatBg : fallbackBg;
+    const chromaNet = new Float64Array(wn);
+    if (refBg.length) {
+      const rbRef = percentile(refBg.map((wi) => rbWin[wi]), 75);
+      const brightFloor = Math.max(10, 0.6 * rbRef);
+      const brightBg = refBg.filter((wi) => rbWin[wi] >= brightFloor);
+      if (brightBg.length) {
+        const exCut = percentile(brightBg.map((wi) => exWin[wi]), 30);
+        const lim = Math.max(0, Math.min(0.1 * threshold, exCut));
+        const cleanBg = brightBg.filter((wi) => exWin[wi] <= lim);
+        const samp = cleanBg.length >= 4 ? cleanBg : brightBg;
+        chromaGain = Math.min(2, Math.max(0.5, median(samp.map((wi) => gWin[wi] / rbWin[wi]))));
+        for (let wi = 0; wi < wn; wi++) chromaNet[wi] = gWin[wi] - chromaGain * rbWin[wi];
+      }
+    }
+    if (chromaGain === null) {
+      const bgCh = [];
+      for (let wi = 0; wi < wn; wi++) if (bgMask[wi]) bgCh.push(gWin[wi] - rbWin[wi]);
+      const baseCh = bgCh.length ? median(bgCh) : 0;
+      for (let wi = 0; wi < wn; wi++) chromaNet[wi] = gWin[wi] - rbWin[wi] - baseCh;
+    }
+    const unsatCoreCh = [];
+    let hasSatCore = false, maxCoreEx = 0;
+    for (let wi = 0; wi < wn; wi++) {
+      if (!coreM[wi]) continue;
+      if (exWin[wi] > maxCoreEx) maxCoreEx = exWin[wi];
+      if (gWin[wi] >= p.saturation_level) hasSatCore = true;
+      else unsatCoreCh.push(chromaNet[wi]);
+    }
+    if (hasSatCore) {
+      const coreFloor = unsatCoreCh.length ? percentile(unsatCoreCh, 95) : maxCoreEx;
+      for (let wi = 0; wi < wn; wi++) if (coreM[wi] && gWin[wi] >= p.saturation_level && chromaNet[wi] < coreFloor) chromaNet[wi] = coreFloor;
+    }
+    let corePeak = 0;
+    for (let wi = 0; wi < wn; wi++) if (coreM[wi] && chromaNet[wi] > corePeak) corePeak = chromaNet[wi];
+    const cCut = Math.min(0.5 * threshold, 0.5 * Math.max(0, corePeak));
+    for (let wi = 0; wi < wn; wi++) {
+      rawW[wi] = chromaNet[wi] - cCut;
+      const ly = (wi / ww) | 0, lx = wi - ly * ww;
+      const lab = labels[(ya + ly) * w + (xa + lx)];
+      if (rawW[wi] > 0 && (lab === 0 || lab === best.label)) validM[wi] = 1;
+    }
+  } else {
+    for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
+      const wi = ly * ww + lx, k = (ya + ly) * w + (xa + lx);
       const lab = labels[k];
-      let wt = g[k] - background - 0.5 * threshold;
-      if (wt < 0 || (lab !== 0 && lab !== best.label)) wt = 0;
-      if (!wt) continue;
-      total += wt; sx += wt * xx; sy += wt * yy;
-      if ((xa === 0 && xx === 0) || (ya === 0 && yy === 0) || (xb === w && xx === w - 1) || (yb === h && yy === h - 1)) edge = true;
+      if (lab === best.label) coreM[wi] = 1;
+      rawW[wi] = g[k] - bgAt(k) - 0.5 * threshold;
+      if (rawW[wi] > 0 && (lab === 0 || lab === best.label)) validM[wi] = 1;
     }
   }
-  if (total <= 0) return { none: true, considered, background, threshold };
-  const clipped = !p.legacy && edge;
+
+  // Keep only the strongest 8-connected weighted component overlapping the core.
+  const wLab = new Int32Array(wn);
+  const wStack = new Int32Array(wn);
+  const coreCompSum = new Map();
+  let nComp = 0;
+  for (let wi = 0; wi < wn; wi++) {
+    if (!validM[wi] || wLab[wi]) continue;
+    const cid = ++nComp;
+    let top = 0, sum = 0, hitsCore = false;
+    wStack[top++] = wi; wLab[wi] = cid;
+    while (top) {
+      const j = wStack[--top];
+      sum += rawW[j];
+      if (coreM[j]) hitsCore = true;
+      const ly = (j / ww) | 0, lx = j - ly * ww;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = ly + dy;
+        if (ny < 0 || ny >= wh) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = lx + dx;
+          if (nx < 0 || nx >= ww) continue;
+          const nj = ny * ww + nx;
+          if (validM[nj] && !wLab[nj]) { wLab[nj] = cid; wStack[top++] = nj; }
+        }
+      }
+    }
+    if (hitsCore) coreCompSum.set(cid, sum);
+  }
+  let keepCid = 0, keepBest = -1;
+  for (const [cid, sum] of coreCompSum.entries()) if (sum > keepBest) { keepBest = sum; keepCid = cid; }
+
+  let total = 0, sx = 0, sy = 0, edge = false;
+  const bgVals = [];
+  for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
+    const wi = ly * ww + lx;
+    if (!keepCid || wLab[wi] !== keepCid) continue;
+    const wt = rawW[wi];
+    const xx = xa + lx, yy = ya + ly;
+    total += wt; sx += wt * xx; sy += wt * yy;
+    bgVals.push(bgAt(yy * w + xx));
+    if ((xa === 0 && xx === 0) || (ya === 0 && yy === 0) || (xb === w && xx === w - 1) || (yb === h && yy === h - 1)) edge = true;
+  }
+  if (total <= 0) return { none: true, considered, background: bgMap ? bgAt((h >> 1) * w + (w >> 1)) : globalBg, threshold };
+  const localBg = median(bgVals);
+
+  // Paper-edge dark-shaft clipping check (PR #50): 1-px dilated ring abutting a steep drop.
+  let darkEdgeClip = false;
+  if (!edge && p.dark_edge && p.local_bg && !p.legacy && bgLo) {
+    const edgeDrop = Math.max(40, 1.5 * threshold);
+    let ringCount = 0, darkCount = 0;
+    for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
+      const wi = ly * ww + lx;
+      if (wLab[wi] === keepCid) continue;
+      let touches = false;
+      for (let dy = -1; dy <= 1 && !touches; dy++) {
+        const ny = ly + dy; if (ny < 0 || ny >= wh) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = lx + dx; if (nx < 0 || nx >= ww) continue;
+          if (wLab[ny * ww + nx] === keepCid) { touches = true; break; }
+        }
+      }
+      if (!touches) continue;
+      ringCount++;
+      const yy = ya + ly, xx = xa + lx;
+      const rBgLo = bgLo[Math.min(sh - 1, Math.floor(yy / ds)) * sw + Math.min(sw - 1, Math.floor(xx / ds))];
+      const rG = g[yy * w + xx];
+      if ((localBg - rBgLo) > edgeDrop && (localBg - rG) > edgeDrop) darkCount++;
+    }
+    if (ringCount && darkCount / ringCount >= 0.18) darkEdgeClip = true;
+  }
+  const clipped = !p.legacy && (edge || darkEdgeClip);
 
   let reject_reason = null;
   if (clipped) reject_reason = "clipped";
@@ -202,17 +490,17 @@ export function detectSpot(img, prev = null, params = {}) {
   return {
     x: sx / total, y: sy / total, bbox: best.bbox, area: best.area, peak: best.peak,
     halo: best.halo, saturated_frac: best.saturated_frac, saturated: best.saturated_frac > p.max_saturated_frac,
-    background, threshold, clipped, candidates: candidates.length, competing, tracked,
-    usable: reject_reason === null, reject_reason, considered,
+    background: localBg, threshold, clipped, dark_edge_clipped: darkEdgeClip, chroma_gain: chromaGain,
+    candidates: candidates.length, competing, tracked, usable: reject_reason === null, reject_reason, considered,
   };
 }
 
-function linearDrift(ts, vs) {
+function linearDriftStats(ts, vs) {
   const n = ts.length;
   const tm = ts.reduce((a, v) => a + v, 0) / n, vm = vs.reduce((a, v) => a + v, 0) / n;
   let stt = 0;
   for (const t of ts) stt += (t - tm) * (t - tm);
-  if (n < 3 || stt <= 0) return [0, 0];
+  if (n < 3 || stt <= 0) return [0, 0, 0];
   let s = 0;
   for (let i = 0; i < n; i++) s += (ts[i] - tm) * (vs[i] - vm);
   const slope = s / stt;
@@ -220,8 +508,8 @@ function linearDrift(ts, vs) {
   for (let i = 0; i < n; i++) resid += (vs[i] - vm - slope * (ts[i] - tm)) ** 2;
   const se = Math.sqrt(resid / (n - 2) / stt);
   const drift = slope * (Math.max(...ts) - Math.min(...ts));
-  if (se <= 1e-12) return [drift, slope ? Infinity : 0];
-  return [drift, Math.abs(slope) / se];
+  if (se <= 1e-12) return [drift, slope, slope ? Infinity : 0];
+  return [drift, slope, Math.abs(slope) / se];
 }
 
 function stdev(v) {
@@ -230,15 +518,37 @@ function stdev(v) {
   return Math.sqrt(v.reduce((a, x) => a + (x - m) * (x - m), 0) / (v.length - 1));
 }
 
+/** Second-stage Tukey biweight mean in quiet steady-state (spot_filter.py:_robust_biweight_mean). */
+function robustBiweightMean(values, madFloorPx, fineMadFloorPx, maxOutlierFrac, c = 4.685) {
+  const n = values.length;
+  const arith = values.reduce((a, v) => a + v, 0) / n;
+  if (n < 3 || fineMadFloorPx <= 0) return { mean: arith, weights: values.map(() => 1), usedBiweight: false };
+  const med = median(values);
+  const sigmaMad = 1.4826 * median(values.map((v) => Math.abs(v - med)));
+  if (madFloorPx > 0 && sigmaMad >= madFloorPx) return { mean: arith, weights: values.map(() => 1), usedBiweight: false };
+  const scale = Math.max(fineMadFloorPx, sigmaMad);
+  const cutoff = c * scale;
+  if (cutoff <= 0) return { mean: med, weights: values.map(() => 1), usedBiweight: true };
+  let wSum = 0, wvSum = 0, dropped = 0;
+  const weights = values.map((v) => {
+    const u = (v - med) / cutoff;
+    if (Math.abs(u) < 1) { const w = (1 - u * u) ** 2; wSum += w; wvSum += w * v; return w; }
+    dropped++; return 0;
+  });
+  const cap = Math.max(1, Math.floor(Math.max(0, maxOutlierFrac) * n));
+  if (wSum <= 0 || dropped > cap) return { mean: arith, weights: values.map(() => 1), usedBiweight: false };
+  return { mean: wvSum / wSum, weights, usedBiweight: true };
+}
+
 /**
- * average_spot_detail(): MAD outlier rejection around the median, then the outlier cap,
- * drift and jitter checks. Samples are [t, [x, y] | null]. Adds `points` (each with `kept`)
- * and `band` (median and half-width per axis) so a figure can draw the window.
+ * average_spot_detail(): MAD outlier rejection around the median, outlier cap,
+ * minimum time span, linear drift & drift-rate checks, jitter check, and second-stage
+ * Tukey biweight steady-state mean.
  */
 export function averageSpot(samples, now, opts = {}) {
   const o = { ...AVERAGING, ...opts };
   let points = samples.filter(([t, s]) => s && now - t >= 0 && now - t <= o.window_sec + 1e-9)
-    .map(([t, s]) => ({ t, x: s[0], y: s[1], kept: true }));
+    .map(([t, s]) => ({ t, x: s[0], y: s[1], kept: true, bw: 1 }));
   const total = points.length;
   let band = null;
   if (total >= 3 && o.mad_k > 0) {
@@ -251,16 +561,25 @@ export function averageSpot(samples, now, opts = {}) {
   const kept = points.filter((q) => q.kept);
   if (kept.length < Math.max(1, o.min_samples)) return { mean: null, points, band, total, rejected: total - kept.length, stable: false, reason: "samples" };
   const xs = kept.map((q) => q.x), ys = kept.map((q) => q.y), ts = kept.map((q) => q.t);
+  const spanSec = ts.length > 1 ? Math.max(...ts) - Math.min(...ts) : 0;
   const std = [stdev(xs), stdev(ys)];
-  const dx = linearDrift(ts, xs), dy = linearDrift(ts, ys);
+  const dx = linearDriftStats(ts, xs), dy = linearDriftStats(ts, ys);
   const rejected = total - kept.length;
   let reason = null;
   if (o.max_outlier_fraction >= 0 && rejected > Math.max(1, Math.floor(o.max_outlier_fraction * total))) reason = "outliers";
-  else if (o.max_drift_px > 0 && ((Math.abs(dx[0]) > o.max_drift_px && dx[1] > o.drift_t) || (Math.abs(dy[0]) > o.max_drift_px && dy[1] > o.drift_t))) reason = "drift";
+  else if (o.min_span_sec > 0 && kept.length >= 3 && spanSec + 1e-9 < o.min_span_sec) reason = "short_span";
+  else if (o.max_drift_px > 0 && ((Math.abs(dx[0]) > o.max_drift_px && dx[2] > o.drift_t) || (Math.abs(dy[0]) > o.max_drift_px && dy[2] > o.drift_t))) reason = "drift";
+  else if (o.max_drift_rate_px_s > 0 && ((Math.abs(dx[1]) > o.max_drift_rate_px_s && dx[2] > o.drift_t) || (Math.abs(dy[1]) > o.max_drift_rate_px_s && dy[2] > o.drift_t))) reason = "drift";
   else if (o.max_std_px > 0 && Math.max(...std) > o.max_std_px) reason = "jitter";
+  const bx = robustBiweightMean(xs, o.mad_floor_px, o.fine_mad_floor_px, o.max_outlier_fraction, o.tukey_c);
+  const by = robustBiweightMean(ys, o.mad_floor_px, o.fine_mad_floor_px, o.max_outlier_fraction, o.tukey_c);
+  kept.forEach((q, i) => { q.bw = Math.min(bx.weights[i], by.weights[i]); });
   return {
-    mean: [xs.reduce((a, v) => a + v, 0) / xs.length, ys.reduce((a, v) => a + v, 0) / ys.length],
-    std, drift: [dx[0], dy[0]], samples: kept.length, rejected, total, stable: reason === null, reason, points, band,
+    mean: [bx.mean, by.mean],
+    arithMean: [xs.reduce((a, v) => a + v, 0) / xs.length, ys.reduce((a, v) => a + v, 0) / ys.length],
+    biweight: bx.usedBiweight || by.usedBiweight,
+    std, drift: [dx[0], dy[0]], driftRate: [dx[1], dy[1]], spanSec,
+    samples: kept.length, rejected, total, stable: reason === null, reason, points, band,
   };
 }
 
@@ -296,7 +615,9 @@ const DETECTION = ${JSON.stringify(DETECTION)};
 const AVERAGING = ${JSON.stringify(AVERAGING)};
 const BEFORE_20 = ${JSON.stringify(BEFORE_20)};
 const BEFORE_25 = ${JSON.stringify(BEFORE_25)};
-${[mulberry32, paperFrame, addSpot, fillRect, toU8, median, detectSpot, linearDrift, stdev, averageSpot, fitGaussian].map(String).join("\n")}
-return { DETECTION, AVERAGING, BEFORE_20, BEFORE_25, paperFrame, addSpot, fillRect, toU8, detectSpot, averageSpot, fitGaussian };
+const BEFORE_50 = ${JSON.stringify(BEFORE_50)};
+const BEFORE_89 = ${JSON.stringify(BEFORE_89)};
+${[mulberry32, paperFrame, addSpot, fillRect, toU8, median, percentile, morph1D, morphRect, median3x3, estimateLocalBg, detectSpot, linearDriftStats, stdev, robustBiweightMean, averageSpot, fitGaussian].map(String).join("\n")}
+return { DETECTION, AVERAGING, BEFORE_20, BEFORE_25, BEFORE_50, BEFORE_89, paperFrame, addSpot, fillRect, toU8, detectSpot, averageSpot, fitGaussian };
 })();
 `;

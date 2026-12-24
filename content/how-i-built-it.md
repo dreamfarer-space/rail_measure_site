@@ -2,76 +2,81 @@
 title: How I built it
 nav: How I built it
 kicker: Engineering notes
-lede: An engineering log on building an offline inspection instrument, debugging synthetic edge cases, and catching aliased vibrations before field deployment.
-meta: Issues #20 & #25 · Synthetic probes · Static site
+lede: An engineering log on building an offline inspection instrument, hunting edge cases with synthetic probes, proving safety invariants with Z3 and TLA+, and hardening two-cart field operation.
+meta: Synthetic probes · Formal verification · Cart safety
 ---
 
 ## Starting point {#starting-point}
 
-When I started building rail_measure, the goal was to replace manual plumb lines and handwritten inspection sheets with an offline, edge-computed instrument. The physical architecture split sensing across two hardware nodes: Cart A carrying a Raspberry Pi, an OAK-D Pro W camera, and a laser rangefinder to measure rail verticality, while Cart B carried an RK3588 board to handle stereo depth clearances and defect recognition.
+When I started building rail_measure, the goal was to replace manual plumb wires and handwritten inspection sheets with an offline, edge-computed instrument. Sensing split naturally across two rail-crawling carts on a standalone site LAN: Cart A carrying a Raspberry Pi, an OAK-D Pro W camera, and a USB laser rangefinder for verticality, and Cart B carrying a Lubancat RK3588 with an OAK-D Pro W on a pan-tilt gimbal for spatial geometry and defect screening.
 
-The first synthetic tests were deceptively encouraging. On clean frames with a stationary Gaussian spot and no reflections, subpixel centroid tracking looked trivial: 20 unsaturated frames gave 0.046 px RMS, and 20 frames with a saturated core gave 0.016 px RMS. On ideal images, finding the centre of a laser beam looked like a solved problem.
+The earliest synthetic tests looked deceptively easy. On clean frames with a stationary Gaussian spot, subpixel centroid tracking produced 0.046 px RMS across 20 unsaturated frames and 0.016 px RMS across 20 saturated frames. On ideal inputs, finding a laser center looked finished on day one.
 
 ## First probes {#first-probes}
 
-I knew that testing an experimental instrument inside an active elevator hoistway is slow, expensive, and unforgiving. If a vision algorithm locks up or misinterprets an optical reflection halfway down a forty-story shaft, you cannot easily attach a debugger or replay optical conditions.
+Debugging a vision pipeline inside a live elevator hoistway is slow, expensive, and hazardous. Before trusting hardware in a shaft, I wrote adversarial synthetic probes in Python to attack every stage of the pipeline: saturated metallic reflections, frame-edge truncation, dark paper-border drop-offs, attached scattering halos, moving carts, and aliased rail vibrations.
 
-Before bringing the hardware to a job site, I built a suite of synthetic software probes in Python to systematically assault the vision pipeline. These probes modeled physical imperfections: saturated specular reflections from polished rail steel, beam clipping along image boundaries, diffuse secondary halos from paper fiber scattering, and continuous cart velocity.
-
-The results of those synthetic probes dismantled my initial confidence. The textbook algorithms that performed impeccably on symmetrical test spots failed abruptly when confronted with real-world hoistway optics. Instead of small random errors, the system exhibited large, systematic measurement biases that could easily misclassify a warped guide rail as straight, or an aligned rail as out of tolerance.
+Those probes dismantled the first prototype. Textbook centroid and outlier formulas did not fail with gentle noise—they failed with large, repeatable, confident biases that could make a bent guide rail look straight.
 
 ::: note 1
-synthetic probes exposed that simple centroid algorithms interpret border clipping and metallic reflections as legitimate guide rail deviations
+adversarial synthetic probes caught systematic biases from reflections, boundary truncation, and harmonic aliasing before field testing
 :::
 
 ## What broke {#what-broke}
 
-The failures uncovered by the synthetic test harness culminated in Issue #20, exposing five distinct vulnerabilities:
+The first probe campaign (Issue #20) exposed five distinct failure modes, later joined by dark paper edges (#50) and sub-floor glitches / chromatic background pull (#89, #96):
 
-- Saturated white reflection: a 20×20 px pure white, fully saturated block was accepted as a valid laser spot at (309.5, 209.5) because saturation logic previously skipped the green test. The detector now requires at least `min_halo_px` unsaturated green pixels, rejecting halo-free metallic reflections.
-- Asymmetric secondary halo: simulating paper scattering with a secondary half-intensity halo positioned 8 px to the right shifted the intensity centroid to x = 322.4277 instead of 320 (2.43 px error). Ambiguous candidates exceeding `max_competing_ratio` (default 0.5) are now rejected.
-- Boundary clipping: at x = 2 px, the centroid returned x = 3.9208 (1.92 px inward bias); at x = 5 px, the bias was 0.74 px. Candidates touching the frame or ROI border are marked `clipped` and discarded.
-- Tracking loss: after tracking loss, a white reflection at (479.5, 329.5) was picked up as the target. Tracking now restricts reacquisition to `track_gate_px`.
-- Moving window: 15 frames over 0.42 s moving from x = 100 to 114 passed all filters (mean 107, std 4.47 px), lagging 7 px (approximately 1.80 mm at default scale) behind the newest position. Linear drift and jitter checks now reject moving windows.
-
-| Failure condition | Observed synthetic error | Root algorithmic cause | Quality gate countermeasure |
+| Failure condition | Observed synthetic error | Root algorithmic cause | Shipped countermeasure |
 |---|---|---|---|
-| Saturated white block | Accepted at (309.5, 209.5) | Saturation bypassed green excess check | Require `min_halo_px` unsaturated green pixels |
-| Asymmetric halo (+8 px) | Centroid biased by +2.43 px | Intensity weighting dragged by the attached halo | Not caught: elongation stays below threshold, bias remains |
-| Boundary truncation (x=2) | Centroid biased inward by +1.92 px | Missing pixels shift intensity center | Mark as `clipped` and discard from averaging |
-| Tracking reacquisition | Locked onto glare at (479.5, 329.5) | Global search without spatial context | Restrict reacquisition to `track_gate_px` |
-| Continuous window motion | Lagged 7 px (1.80 mm) behind true position | Outlier filter cannot detect linear trend | Linear fit drift check (`average_max_drift_px`) |
+| Saturated white block (#20) | Accepted at (309.5, 209.5) | Saturation bypassed colour check | Require `min_halo_px = 8` unsaturated green pixels |
+| Attached halo +8 px (#20) | Centroid pulled +2.43 px | Single connected halo drags centroid | Not caught by default (`max_elongation` off); documented under Limits |
+| Boundary truncation at x=2 (#20) | Inward bias +1.92 px | Missing half of beam shifts centre | Mark frame/ROI contact `clipped` and exclude from averaging |
+| Dark shaft paper edge (#50) | Inward bias away from x=0 | Global median missed paper-to-shaft drop | 4× morphological local bg + ≥18% dark-abutment ring check (`clipped`) |
+| Lost-track white glare (#20) | Jumped to (479.5, 329.5) | Global brightest-blob search | Prefer `track_gate_px = 40 px`; reject `competing > 0.5` (`ambiguous`) |
+| Moving window (#20 & #89) | Lagged 7 px (1.80 mm) | Outlier filter ignores linear ramp | Linear drift `≤ 2.0 px`, rate `≤ 3.5 px/s`, `span ≥ 0.10 s`, `std ≤ 2.5 px` |
+| Sub-floor micro-glitch (#89) | +0.19 px pull in quiet window | Glitches inside ±1.75 px MAD floor | Second-stage Tukey biweight (`fine_mad_floor_px = 0.20 px`, `c = 4.685`) |
 
-The detector now enforces the `verticality.detection.*` gate suite to validate candidates before they enter window averaging.
+Chroma-gain weighting (`G − gain · 0.5(R + B)`) and undistorted-domain area-Jacobian centroids (`|det J|`) followed in PRs #89 and #96, alongside focus-lock startup and runtime `focus_mismatch` detection so autofocus drift cannot silently invalidate a ChArUco or target-plane calibration.
 
 ## The second bug {#the-second-bug}
 
-Even with quality gates in place, a far more deceptive flaw emerged during vibration testing, documented in Issue #25.
+Even after #20's quality gates shipped, vibration testing uncovered a subtler failure (Issue #25). Simulating a 10 Hz rail vibration (4 px amplitude) sampled at 30 fps over 0.5 s produced harmonic phase lock: 5 frames landed at 324 px and 10 frames landed at 318 px around true center 320 px.
 
-Guide rails vibrate as carts travel. Simulating a 10 Hz vibration with 4 px amplitude sampled at 30 fps over 0.5 s (15 frames) created a harmonic lock: every frame landed on one of three phases: 5 frames at 324 px and 10 frames at 318 px (true center 320 px).
+Because 10 frames sat on the median (318 px), MAD evaluated to zero and clamped to the old 0.1 px floor (±0.35 px band). The filter deleted all 5 peak frames as outliers. The surviving 10 frames had zero variance and zero drift, so the stillness gate passed them—fabricating a zero-variance reading (`std = 0.0000`) biased by −0.513 mm. Across 500 randomized trials, this passed 26% of the time with 1.99 px RMS error.
 
-The median of the 15 frames was 318 px. Because 10 frames sat on the median, MAD evaluated to zero, clamping the threshold to ±0.35 px. The algorithm deleted the 5 peak frames at 324 px as outliers. The surviving 10 frames had zero variance and zero slope. Because stability was checked after outlier removal, the system declared the reading stable: it output dx = −0.513 mm with std = 0.0000 mm—a fabricated perfect measurement with a half-millimeter bias. Across 500 randomized trials, this passed 130 times (26%) with 1.99 px RMS error from true center.
+Raising `outlier_mad_floor_px` to `0.5 px` and capping outlier rejection at `15%` (`outlier_max_fraction`) catches the 33% cull as `outliers`. Residual physical limits—attached close halos and extrapolated ChArUco corners (22.95 px outside the covered board area vs 0.54 px inside)—remain explicitly documented rather than papered over.
 
-The shipped fix caps outlier rejection at 15% (`outlier_max_fraction`), which catches the 33% cull here. The raw-spread pre-check and the one-sided rejection test suggested in #25 are not implemented.
+## Formal verification {#formal-verification}
 
-Residual risks remain documented: asymmetric attached halos still induce up to 2.44 px single-frame bias at an 8 px offset; ChArUco calibration outside the covered area reaches 22.95 px error even though the covered area fell from 1.27 px to 0.54 px.
+Once spatial geometry, async camera queues, dual-cart stop protocols, and OTA updates grew in complexity, unit tests alone were no longer enough to rule out subtle state-machine interleavings. The repository now ships a four-layer formal verification suite under `formal/` (kept strictly out of edge ARM64 production packages):
+
+| Layer | Tool | Coverage in current codebase |
+|---|---|---|
+| Symbolic math & safety proofs | **Z3 SMT** (3 suites) | Preview intrinsics conservation, axis rotation & homography, MAD/outlier caps, 8-bit checksums, gravity Pythagorean split, car-top unknown-space exclusion, shaft wall rotation, cart height-fix expiry, defect probability simplex |
+| Concurrency & state machines | **TLA+ / TLC** (8 specs) | `AutoDescentSafety`, `RobotStopV2Safety`, `VerticalityCalibration`, `SpatialMeasurementAndFreeze`, `ShaftStationAndSession`, `ShaftCaptureConcurrency`, `OakSpatialAsync`, `OnlineUpdate` |
+| Property-based testing | **Hypothesis** | Randomized input testing directly against real Python modules (`try_valuelock`, `car_top`, `shaft_geometry`, `cart_height`, `defect_detection`, `oak_spatial_measure`) |
+| Fault injection | **Mutation suite** (27 checks) | 4 Z3 + 21 TLA+ + 2 Hypothesis injected bugs proving every verifier actually catches broken invariants with a concrete counterexample |
+
+Hypothesis immediately earned its keep by finding a **real production bug** in `DefectDetector._to_probs()` (PR #42): a minimal vector `[0.5, 0.171875, 0.171875, 0.171875]` (sum `1.015625`) satisfied the old `atol=0.02` shortcut and bypassed normalization, breaking `sum(probs) == 1.0` and allowing all-positive logits in `[0.98, 1.02]` to masquerade as probabilities. Fixing `_to_probs()` to enforce `float64` model-card-aware normalization resolved the counterexample and locked in regression tests.
 
 ::: note 2
-harmonic aliasing between frame rate and hoistway vibration caused MAD filtering to discard true physical oscillations and report fabricated zero-variance measurements
+formal verification proves code invariants under stated assumptions; it never replaces physical displacement-stage or steel-tape verification on site
 :::
 
-## The site {#the-site}
+## Safety, sync, and contracts {#safety-and-contracts}
 
-I structured this documentation site to reflect the same engineering principles that govern the instrument itself. There is no modern web framework, no npm dependency tree, and no runtime telemetry. The site is generated as static HTML using a minimal JavaScript builder that compiles Markdown source files into clean, readable layouts.
+Hardening the system for real shafts required closing operational cracks across hardware, networking, and persistence:
 
-Every interactive diagram on these pages—from the linked laser spot simulator to the spatial clearance viewer and the quality gate visualizer—is built directly using hand-crafted SVG elements and native HTML5 canvas scripts. Nothing is imported from external charting libraries.
+- **Three-layer cart stop verification (`rail_cart.v2`)**: Cart A and Cart B never share a global "stopped" flag. Every stop tracks (1) command sent with unique `cmdId`, (2) `connectionEpoch`-verified controller `ACK` with `motor = 0,0`, and (3) independent motion proof (Node 1 laser standstill window after `issuedAt` for Cart A; Cart B caps at `controller_acked` until an independent sensor exists). All safety watchdogs use monotonic clocks (`time.monotonic()` / `performance.now()`) so NTP jumps cannot freeze a timer.
+- **Spatial & car-top hardening**: Node 2 upgraded to 800P stereo with uniform IR flood (`800 mA`, avoiding periodic speckle aliasing), undistorted stereo rays, adaptive MAD + Huber (`δ = 1.345`) two-point coordinate fusion, IMU-leveled car-top reference planes, 3×3 neighborhood flying-pixel filtering, and generation-CAS height-fix invalidation.
+- **Contracts, offline sync, and atomic OTA**: 45 REST and 11 WebSocket JSON Schema contracts (`contracts/v1/`) generate TypeScript types and compact runtime validators offline. Sessions sync through a debounced offline queue with optimistic revision locking (`expected_revision`) and directory-`fsync` atomic saves; OTA updates verify SHA-256 archives, support offline wheelhouses and multi-version rollback history, and refuse to confirm a new build until cameras deliver live frames for 60 s.
 
-Every threshold and failure metric on this site is traced to repository code, configuration, or the two issue logs. Numbers that come from a synthetic probe are labelled as such; numbers that only illustrate a mechanism, such as the 3.2 mm per unit in the spatial figure, are labelled illustrative and are not presented as measurements.
+Step through the interactive verifier below to watch `rail_cart.v2` and `AutoDescentSafety.tla` isolate Cart A and Cart B under real link, sensor, and interlock faults.
 
-## What I learned {#what-i-learned}
+[[figure:stop-safety]]
 
-Building an offline industrial inspection tool taught me that field robustness is an exercise in disciplined paranoia. In an elevator shaft, every assumption an engineer makes about uniform lighting, clean surfaces, or random noise will eventually be violated by real hardware. If an algorithm contains a blind spot where harmonic vibration mimics static stability, the physical structure will inevitably find that frequency and produce flawed numbers.
+## The site and what I learned {#the-site}
 
-I learned that synthetic software probes are vastly more effective for algorithm validation than early field trials. Had I taken the initial verticality code directly into a customer hoistway, the subtle half-millimeter bias caused by harmonic aliasing would have blended unnoticed into background mechanical tolerances. Creating rigorous, adversarial probes in Python allowed me to isolate, reproduce, and eliminate edge-case failures before cutting metal or mounting sensors.
+This documentation site follows the same discipline as the instrument itself: zero runtime frameworks, zero npm dependencies, self-hosted fonts, and static HTML built by a plain Node script from Markdown sources. Every interactive simulator—from the linked spot lab and quality-gate probes to the Huber two-point viewer, car-top clearance grid, shaft envelope, defect playground, and cart safety stepper—is hand-built SVG and canvas running direct JavaScript ports of the repository algorithms.
 
-Finally, I came to appreciate that the integrity of a measurement instrument rests entirely on naming its operational boundaries. When an edge node cannot guarantee subpixel certainty due to uncalibrated lens regions, attached halos, or occluded clearance grids, the software must refuse to guess. True utility comes not from projecting an illusion of infallibility, but from delivering dependable, verifiable screening data that empowers human inspectors to make safe, defensible decisions.
+Building an offline industrial instrument taught me that reliability is disciplined skepticism. Every comforting assumption—uniform paper lighting, benign vibration frequencies, synchronized clocks, reliable Wi-Fi, or well-normalized neural outputs—will eventually break in a shaft. Naming operational boundaries plainly and refusing to guess when data is missing or stale is what turns a demo into a dependable tool for human inspectors.

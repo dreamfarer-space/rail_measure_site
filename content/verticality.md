@@ -2,81 +2,82 @@
 title: Verticality
 nav: Verticality
 kicker: Measurement 01
-lede: Optical plumb-line tracking measures elevator guide rail verticality by projecting a stationary laser beam onto a traveling target paper observed by an onboard camera.
-meta: 0.5 s window · 0.256557 mm/px · ±3 mm
+lede: Optical plumb-line tracking measures elevator guide-rail verticality by projecting a stationary laser beam onto a traveling target paper observed from behind by a calibrated camera.
+meta: 0.5 s window · 0.256557 mm/px · ±2.0 mm default
 ---
 
 ## Principle {#principle}
 
-A laser emitter is rigidly mounted at the top of the elevator hoistway, directing a plumb beam downward through the shaft. Cart A clamps onto the guide rail and descends along it. Mounted on the front of Cart A is a target paper diffuser that intercepts the plumb beam, while an OAK-D Pro W camera sits behind the paper, imaging the transmitted laser spot. A downward-facing USB laser rangefinder mounted on the cart continuously measures vertical height.
+A laser emitter is rigidly mounted at the top of the elevator hoistway, directing a plumb beam downward along the guide rail. Cart A clamps onto the rail with two timing-belt tracks and descends along it. Mounted on Cart A is a green acrylic plate faced with white target paper that intercepts the beam, while an OAK-D Pro W camera sits behind the acrylic with a green narrowband filter to image the transmitted spot. A downward-facing USB laser rangefinder continuously reports height.
 
-Because the downward beam is aligned to plumb and stays fixed, any physical bend or misalignment in the guide rail translates the cart and target paper relative to the stationary beam. As Cart A travels down the hoistway, the optical spot traverses the target paper. Measuring the position of the transmitted spot relative to paper coordinates directly quantifies horizontal guide rail displacement.
+Because the plumb beam stays fixed in space, any physical bend or joint step in the guide rail translates the cart and target paper sideways relative to the beam. Measuring the transmitted spot's displacement on the target plate directly quantifies horizontal rail deviation at each height.
 
-The inspection sequence begins by setting a reference point at a chosen datum; the worked example in the figure uses 20 m. As Cart A descends, the operator records a point at each stop; the example uses 2 m spacing. The system calculates horizontal displacement vectors (dX and dY) relative to the baseline reference. Any point whose displacement exceeds the configurable ±3 mm tolerance boundary is immediately flagged as out of tolerance.
+The inspection begins by setting a reference datum (the worked example below sets it at 20 m) and recording stops on the way down. The system computes horizontal displacement vectors (dX and dY) relative to the datum and flags any stop exceeding the configurable screening tolerance—**±2.0 mm** per axis by default (synced across Node 2 and the UI via `/api/config`, with explicit `0.0 mm` preserved).
 
 [[figure:principle]]
 
 ## What the camera sees {#what-the-camera-sees}
 
-The OAK-D Pro W camera observes the rear surface of the white target paper under locked exposure. When the green laser strikes the paper, it produces a bright core, which is often saturated, surrounded by a green scattering halo caused by paper diffusion. Candidates are identified as pixels that are brighter than the background and greener than the background.
+The OAK-D Pro W IMX378 camera operates in 1080P sensor mode delivering a 640×480 preview at 30 fps under locked manual exposure (`3000 µs`, ISO 100), fixed white balance (`5500 K`), and disabled sharpening and luma denoise. When the green laser strikes the paper, it forms a bright core—often saturated—surrounded by a diffused green scattering halo.
 
-Subpixel centroid localization uses an intensity-weighted average after background subtraction, rather than a binary contour centroid. Conventional binary thresholding fails because masking out the saturated core creates an empty ring, discarding the highest-energy physical center of the laser beam. By subtracting local background intensity and weighting the remaining pixel energies, the subpixel centroid remains stable across overexposed cores.
+Instead of a global paper median (which breaks under lighting gradients or dark shaft margins), `rail_measure/verticality/spot_detection.py` estimates a **local background map** via 4× downsampled morphological opening with 3×3 median smoothing, residual-median bias compensation, and exact `uint8` histogram MAD noise estimation.
+
+Subpixel centroid localization uses **white-balance-compensated chroma net weights** (`G − gain · 0.5(R + B)`) rather than raw intensity or binary contours. The multiplicative gain is estimated from clean, unsaturated bright background pixels (excluding dark ArUco marker ink and near-saturated glare), while saturated core pixels are floor-clamped to the 95th percentile of unsaturated core chroma so the beam center is never hollowed out. Only the 8-connected weighted component attached to the core contributes. When lens distortion calibration (`eeprom` or `charuco`) is active, active pixels are undistorted in batch, weighted by their local **area Jacobian `|det J|`** in undistorted space, and projected back.
 
 ::: note 1
-intensity weighting preserves subpixel accuracy across saturated cores where binary contour masking hollows out the beam center
+chroma-gain weighting cancels white glare and dark ArUco ink bias, while core floor-clamping keeps saturated beam centers intact and area-Jacobian weighting removes wide-angle centroid skew
 :::
 
 [[figure:spotlab]]
 
-On the left is the frame the camera would deliver: the Gaussian spot of the test suite on noisy paper, its core magnified, and the green channel along the row through the centroid. Pixels above 250 are clipped flat, yet a Gaussian fitted to the unsaturated halo alone lands on the same centre as the intensity-weighted centroid. On the right is the target view of the operator panel, drawn the way the app draws it: millimetre rings that zoom to the offset, the reference with its ±3 mm box, the badges and the dX/dY tiles. Both sides run on a JavaScript port of `detect_spot()`; drag the spot to the frame edge and the panel marks it clipped.
+On the left is the synthetic 640×480 camera frame with a magnified 3× core and green row profile; try switching the paper scene to *ArUco ink + warm WB* or *Dark shaft edge*. On the right is a replica of the operator panel's target view (`VerticalityPanel.tsx`) and **inline exposure bar** (`VerticalityExposureControl.tsx`, stepping by 1.4× and auto-highlighting when overexposed). Both sides run a JavaScript port of `detect_spot()`; click *Exp −* to unsaturate the core or drag the spot onto the frame or dark paper edge to watch it lock out as `clipped`.
 
 ## Quality gates {#quality-gates}
 
-Candidate spot regions must satisfy strict geometric and radiometric gates configured under `verticality.detection.*`: area, aspect ratio, fill ratio, and green ratio. Under ideal synthetic testing, 20 frames of an unsaturated spot yielded 0.046 px RMS error, while 20 frames of a saturated spot gave 0.016 px RMS.
+Every candidate must pass geometric and radiometric gates configured under `verticality.detection.*`: area (`4–6000 px`), aspect ratio (`≤ 3.0`), fill ratio (`≥ 0.3`), green excess (`≥ 10`), and halo count. On clean synthetic frames, 20 unsaturated frames yield 0.046 px RMS error and 20 saturated frames yield 0.016 px RMS—yet synthetic adversarial probes in Issues #20 and #25, followed by field-edge hardening in PRs #50 and #89, exposed failure modes that now have dedicated gates:
 
-However, comprehensive synthetic probe benchmarks conducted in Issue #20 revealed severe failure modes in non-ideal conditions:
+- **Saturated white reflections (#20)**: a 20×20 px pure white block previously bypassed colour checks. Candidates now require at least `min_halo_px = 8` unsaturated green pixels.
+- **Lost-track glare capture (#20)**: after tracking loss, a distant bright reflection could hijack the centroid. Tracking now prefers candidates within `track_gate_px = 40 px`, and rejects un-tracked multi-candidate frames when the runner-up exceeds `max_competing_ratio = 0.5` (`ambiguous`).
+- **Frame and dark paper-edge clipping (#20 & #50)**: a spot truncated at `x = 2 px` biased inward by 1.92 px, and a spot falling off the white paper into the dark hoistway biased inward even far from the pixel border. `_is_spot_clipped()` marks a spot `clipped` if weighted pixels touch the frame/ROI border **or** if ≥18% of its 1-px dilated perimeter ring abuts a steep dark drop (`> max(40, 1.5·threshold)`).
+- **Attached secondary halo (#20)**: a half-strength halo 8 px beside the beam merges into one connected component and pulls the centroid by ~2.43 px. `max_elongation` exists to catch stretched spots but stays disabled (`null`) by default because real lasers can be slightly elliptical; this bias remains documented under Limits.
+- **Moving cart & sub-floor glitches (#20, #25, #89)**: window averaging enforces stillness, outlier caps, minimum time span, drift rate, and second-stage Tukey biweight estimation.
 
-- A 20×20 px pure white, fully saturated block was accepted at (309.5, 209.5) with 100% saturation because saturation logic previously skipped the green test. The detector now requires at least `min_halo_px` unsaturated green pixels. A white metallic reflection has no halo and is rejected.
-- A secondary half-intensity halo 8 px to the right biased the centroid to x = 322.4277 instead of 320 (2.43 px). This is a connected halo, not a second candidate: it stays below the elongation gate and is still accepted. The bias is documented under Limits rather than hidden.
-- A spot with true center at x = 2 px returned x = 3.9208 (1.92 px inward bias); at x = 5 px the bias was 0.74 px. Any candidate touching the frame or ROI edge is marked `clipped` and excluded from averaging.
-- After tracking loss, a white reflection at (479.5, 329.5) was picked up. Tracking now prefers candidates within `track_gate_px` of the previous position.
-- A 0.42 s window of 15 frames moving from x = 100 to 114 passed all filters (mean 107, std 4.47 px), lagging 7 px (about 1.80 mm at default scale) behind the newest position. Linear drift and jitter checks now reject moving windows.
+Saturation above `max_saturated_frac = 0.2` raises an overexposure alert and expands the inline `Exp − / +` control, while keeping a valid-halo spot usable. Measurement readiness in the UI is aligned with spot quality and live window stability so unusable frames never silently feed a record.
 
-The `elongated` gate exists to detect deformed spots but remains disabled by default. Saturation above `max_saturated_frac` warns overexposed, but the measurement remains usable if the halo is preserved.
-
-Each tab below rebuilds one probe from the issues. Start on *Before the fix* to see the wrong reading go through, then switch to *Current gates* to see which gate stops it and what the operator is told instead.
+Each tab below rebuilds one real probe from #20, #25, #50, or #89 and runs it through the ported pipeline before and after the fix.
 
 [[figure:quality]]
 
 ## Averaging {#averaging}
 
-When setting a datum or recording a measurement, the system averages spot positions over a 0.5 s window (`average_window_sec`). Outlier rejection uses Median Absolute Deviation (MAD) with a 0.5 px floor (`outlier_mad_floor_px`). A valid reading requires at least 5 samples (`average_min_samples`). If more than 15% of frames are rejected (`outlier_max_fraction`), the measurement is rejected. The sample is also rejected if window drift exceeds 2 px (`average_max_drift_px`) or either axis standard deviation exceeds 2.5 px (`average_max_std_px`). Hoistway vibration above about 5 Hz normally averages out inside the 0.5 s window, except when it aliases with the frame rate (see below).
+Setting a datum or recording a stop averages usable spots over a 0.5 s window (`average_window_sec`) in `rail_measure/verticality/spot_filter.py`:
 
-Issue #25 exposed a harmonic aliasing vulnerability: a 10 Hz vibration with 4 px amplitude sampled at 30 fps over 0.5 s (15 frames) placed every frame on one of three phases: 5 frames at 324 px and 10 frames at 318 px, around a true center of 320 px. The median was 318 px. Because 10 frames sat on the median, MAD evaluated to zero. The resulting ±0.35 px threshold rejected all 5 peak frames at 324 px as outliers.
-
-The remaining 10 frames had zero variance and zero drift. Because the stability check ran after MAD, the system declared the reading stable, outputting dx = −0.513 mm with std = 0.0000 mm—a fabricated perfect measurement with a half-millimeter bias. Across 500 randomized trials, this passed 130 times (26%) with 1.99 px RMS displacement from true center.
-
-The shipped fix caps outlier rejection at 15%, so the 33% cull in this case is rejected as `outliers`. The raw-spread pre-check and the one-sided rejection test proposed in #25 are not implemented; they remain recommendations.
+1. **First-stage MAD outlier cull**: rejects frames outside `median ± 3.5 · max(MAD, 0.5 px)`. At least `5` samples (`average_min_samples`) must survive.
+2. **Outlier fraction cap (#25)**: if more than `15%` of frames are rejected (more than 2 in a 15-frame window), the measurement is refused as `outliers`. This catches 10 Hz / 30 fps harmonic aliasing where 10 frames sat on 318 px (forcing MAD to zero) and 5 peak frames at 324 px were silently culled—previously fabricating a zero-variance reading biased by −0.513 mm (26% pass rate across 500 trials).
+3. **Minimum span & stillness (#20 & #89)**: refuses windows shorter than `average_min_span_sec = 0.10 s` (`short_span`), windows with statistically significant (`t > 3.0`) linear drift exceeding `2.0 px` **or drift rate exceeding `3.5 px/s`** (`drift`), and windows whose per-axis standard deviation exceeds `2.5 px` (`jitter`).
+4. **Second-stage Tukey biweight mean (#89)**: when the window is quiet (`1.4826 · MAD < 0.5 px`), a Tukey biweight estimator (`c = 4.685`, `outlier_fine_mad_floor_px = 0.20 px`) assigns zero weight to sub-floor micro-glitches (1.0–1.7 px) that fall inside the 1.75 px first-stage band, while reverting to the unbiased arithmetic mean under genuine periodic vibration.
 
 ## Calibration {#calibration}
 
-Converting pixel coordinates to target millimeters depends on whether target-plane calibration has been performed.
+Pixel-to-millimetre conversion and lens undistortion are managed by `CalibrationStore`, an atomic thread-safe snapshot store under `verticality_calibrations/` (`active.json` + timestamped record JSONs). Switching calibration records or completing new lens intrinsics atomically clears `ref_point` so the datum always matches the active coordinate frame.
 
-| Calibration mode | Transformation | Tilt and roll correction |
+| Calibration mode | Transformation | Tilt, roll, and focus handling |
 |---|---|---|
-| Target-plane calibration | Undistort + planar homography | Compensates paper tilt and camera roll |
-| Uncalibrated default | Undistort + single scale (0.256557 mm/px) | No tilt or roll correction |
+| Target-plane + ChArUco record | Iterative undistort (`≤ 100` iters) + robust planar homography | Absorbs paper tilt & roll; locks calibrated `lens_position` |
+| Uncalibrated default | EEPROM undistort (or none) + `0.256557 mm/px` | No tilt/roll correction; warns operator |
 
-With target-plane calibration, spot coordinates are undistorted using calibrated camera intrinsics and transformed via planar homography. This homography transformation mathematically absorbs target paper tilt and camera roll relative to the cart chassis. Without target-plane calibration, the system applies radial lens undistortion and multiplies coordinates by a single scale of 0.256557 mm/px, offering no correction for paper tilt or roll. In both modes, final coordinates are rotated according to `verticality.target.axis_rotation_deg` to match the hoistway axis orientation.
+- **Robust ChArUco lens calibration (#89)**: captures at least 20 tilted views (`min_view_shift_px = 8.0`, 4×3 coverage grid, `DICT_5X5_100`), then runs up to three rounds of per-view MAD outlier pruning and refitting (`max_rms_px = 1.0`). Iterative undistortion runs to `1e-9` tolerance (avoiding OpenCV's default 5-iteration ~0.4 px mid-frame residual on wide-angle lenses).
+- **Robust target homography (#89)**: temporarily switches to calibration exposure (`20000 µs`, ISO 400), detects at least 3 of 4 corner ArUco markers (`DICT_4X4_50`, 15 mm), and fits planar homography via **RANSAC + MAD residual inlier filtering + OLS refinement** (`max_rms_mm = 0.3`), followed by `axis_rotation_deg` alignment.
+- **Focus lock & mismatch guard (#96)**: on startup, `build_camera_pipeline()` locks manual focus to the active record's saved `lens_position` rather than triggering autofocus. Per-frame `getLensPosition()` checks flag `focus_mismatch` and revoke `calibrated` status if focus ever diverges from the calibrated lens position.
 
-Lens distortion calibration on the wide-angle OAK-D Pro W camera requires multi-angle views of a ChArUco target. In the simulated wide-angle grid from #25, the maximum undistortion error inside the covered area fell from 1.27 px to 0.54 px, while points extrapolated outside the covered area still reached 22.95 px. Reprojection RMS stayed near 0.355 px in both runs and is not a measure of edge extrapolation. Keep the spot inside the region the board actually covered.
+In wide-angle simulation (#25), ChArUco calibration cut maximum undistortion error inside the covered board area from 1.27 px to 0.54 px, while points extrapolated outside covered corners still reached 22.95 px despite a 0.355 px reprojection RMS—so the laser spot should always stay inside the covered calibration region.
 
 ## Limits {#limits}
 
-The ±3 mm screening box provides an operational guide for field personnel, but it does not represent a certified national-standard tolerance decision for a specific elevator rail installation. Official compliance requires a licensed inspector to evaluate installation specifications and formal measurement protocols.
+The default ±2.0 mm screening box is an operational field guide, not a certified national-standard tolerance judgment for a given guide-rail model and test method. Official acceptance remains the responsibility of a licensed inspector.
 
-Furthermore, the standard deviation computed across the 0.5 s window reflects short-term mechanical stillness and image consistency, not absolute measurement accuracy. Systematic optical biases—such as an asymmetric attached halo (which causes a 2.44 px bias at 8 px offset) or uncorrected lens distortion—are repeatable and cannot be eliminated by temporal averaging.
+Window stillness confirms short-term mechanical steadiness, not absolute truth: systematic optical biases—such as an attached asymmetric halo within one spot radius, uncalibrated extrapolated lens corners, or green-tinted white reflections behind a narrowband filter—are repeatable across frames and cannot be removed by temporal averaging.
 
 ::: note 2
-temporal window stability confirms that the inspection cart is motionless but cannot detect fixed optical biases from asymmetric halos or uncalibrated lens regions
+temporal stillness verifies that the cart is motionless, not that optical or extrapolation biases are absent
 :::

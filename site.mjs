@@ -12,6 +12,7 @@ export const SITE_NAV = [
 ];
 
 const MARK = `<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M9 2v22M17 2v22M6 6h14M6 13h14M6 20h14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="13" cy="9.5" r="1.6" fill="var(--accent)"/></svg>`;
+const FAVICON = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M9 2v22M17 2v22M6 6h14M6 13h14M6 20h14' fill='none' stroke='%23171717' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='13' cy='9.5' r='2' fill='%232f8a57'/%3E%3C/svg%3E">`;
 
 // Fonts are served from ../shared/fonts (Fontsource woff2, SIL OFL 1.1) so the site
 // does not depend on Google Fonts, which is slow or blocked on some networks.
@@ -71,11 +72,21 @@ body{font-size:15px;line-height:1.55;font-kerning:normal;font-variant-ligatures:
 .wrap{--gap:36px;grid-template-columns:var(--rail) var(--column) var(--rail);padding-block:40px 110px}
 .rail{font-size:15px;line-height:1.5}
 .rail .brand{margin-bottom:26px;font:600 14px var(--inscription);letter-spacing:.06em}
-.rail .sites{margin:0 0 30px}
+.rail .sites{margin:0 0 24px}
 .rail .sites ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .rail .sites a{color:var(--muted);text-decoration:none;display:block}
 .rail .sites a:hover{color:var(--ink)}
 .rail .sites a[aria-current="page"]{color:var(--ink);text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
+.rail .rail-tools{margin:0 0 26px;padding-top:14px;border-top:1px solid var(--rule);display:grid;gap:10px}
+.rail .lang-link{font:13.5px/1.4 var(--sans);color:var(--muted);text-decoration:none}
+.rail .lang-link:hover{color:var(--ink)}
+.theme-sw{display:inline-flex;padding:2px;border-radius:7px;background:var(--well);width:fit-content}
+.theme-sw button{appearance:none;border:0;background:none;border-radius:5px;padding:2px 8px;font:12.5px/1.4 var(--sans);color:var(--muted);cursor:pointer}
+.theme-sw button:hover{color:var(--ink)}
+.theme-sw button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--rule)}
+.top .top-row{display:flex;align-items:center;gap:10px}
+.top .top-row ul{flex:1;min-width:0}
+.top .theme-sw{flex:none;margin:6px 0}
 .rail .toc{display:grid;gap:6px}
 .rail .toc a{display:block}
 .rail .toc li{opacity:.9}
@@ -196,6 +207,10 @@ const sites = (current) =>
       `<li><a href="${href}"${href === current ? ' aria-current="page"' : ""}>${label}</a></li>`
   ).join("");
 
+const themeSwitch = `<div class="theme-sw" role="group" aria-label="Color theme"><button type="button" data-set-theme="auto" aria-pressed="true">Auto</button><button type="button" data-set-theme="light" aria-pressed="false">Light</button><button type="button" data-set-theme="dark" aria-pressed="false">Dark</button></div>`;
+
+const themeBootstrap = `<script>(()=>{try{const t=localStorage.getItem("rail_site_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch{}})();</script>`;
+
 export function page({ title, nav, subtitle, lede, meta, toc, body, prev, next, current, extraCss = "", scriptSrc = "" }) {
   const tocHtml = toc.length
     ? `<ol class="toc" aria-label="On this page">${toc
@@ -206,10 +221,10 @@ export function page({ title, nav, subtitle, lede, meta, toc, body, prev, next, 
     prev ? `<a href="${prev[0]}">← ${prev[1]}</a>` : "<span></span>"
   }${next ? `<a href="${next[0]}">${next[1]} →</a>` : ""}</div>`;
 
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title === "rail_measure" ? `rail_measure · ${esc(subtitle || "offline rail inspection")}` : `${esc(title)} · rail_measure`}</title>${FONT_PRELOAD}<style>${fontFaces}${baseStyle}${siteStyle}${extraCss}</style></head><body><div class="wrap">
-<aside class="rail"><a class="brand" href="index.html">${MARK}rail_measure</a><nav class="sites" aria-label="Site"><ul>${sites(current)}</ul></nav>${tocHtml}</aside>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${FAVICON}<title>${title === "rail_measure" ? `rail_measure · ${esc(subtitle || "offline rail inspection")}` : `${esc(title)} · rail_measure`}</title>${themeBootstrap}${FONT_PRELOAD}<style>${fontFaces}${baseStyle}${siteStyle}${extraCss}</style></head><body><div class="wrap">
+<aside class="rail"><a class="brand" href="index.html">${MARK}rail_measure</a><nav class="sites" aria-label="Site"><ul>${sites(current)}</ul></nav><div class="rail-tools">${themeSwitch}<a class="lang-link" href="intro/index.html">Chinese overview →</a></div>${tocHtml}</aside>
 <main>
-<nav class="top" aria-label="Site"><ul>${sites(current)}</ul></nav>
+<nav class="top" aria-label="Site"><div class="top-row"><ul>${sites(current)}</ul>${themeSwitch}</div></nav>
 <header class="masthead"><h1 class="title">rail_measure <span>· ${esc(subtitle || nav)}</span></h1></header>
 <p class="lede">${lede}</p>
 ${meta ? `<div class="meta">${meta}</div>` : ""}
@@ -218,11 +233,22 @@ ${pager}
 </main></div>
 <script>
 const dark = matchMedia("(prefers-color-scheme: dark)");
+const themeBtns = [...document.querySelectorAll("[data-set-theme]")];
+const applyTheme = (mode, persist) => {
+  if (mode === "light" || mode === "dark") document.documentElement.dataset.theme = mode;
+  else delete document.documentElement.dataset.theme;
+  if (persist) { try { if (mode === "auto") localStorage.removeItem("rail_site_theme"); else localStorage.setItem("rail_site_theme", mode); } catch {} }
+  for (const b of themeBtns) b.setAttribute("aria-pressed", String(b.dataset.setTheme === mode));
+  window.dispatchEvent(new CustomEvent("rail:theme", { detail: { mode } }));
+};
+for (const b of themeBtns) b.addEventListener("click", () => applyTheme(b.dataset.setTheme, true));
+applyTheme(document.documentElement.dataset.theme || "auto", false);
 for (const box of document.querySelectorAll(".fig.iso")) {
   const sync = () => { const t = document.documentElement.dataset.theme; box.dataset.theme = t ? t : dark.matches ? "dark" : "light"; };
   sync(); dark.addEventListener("change", sync);
   new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 }
+dark.addEventListener("change", () => window.dispatchEvent(new CustomEvent("rail:theme", { detail: { mode: document.documentElement.dataset.theme || "auto" } })));
 // Figures steered by hovering get no pointermove from a tap; replay the tap as one.
 for (const stage of document.querySelectorAll(".iso-stage,.sp-stage")) {
   stage.addEventListener("pointerdown", (ev) => {

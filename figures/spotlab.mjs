@@ -1,7 +1,8 @@
 // Figure: what the camera sees. Left is a synthetic 640 × 480 frame with the Gaussian spot of
-// tests/test_verticality_vision.py, its magnified core, and the row profile with a Gaussian fitted
-// to the unsaturated halo. Right is a replica of the operator panel's "target view" card
-// (web/src/components/VerticalityPanel.tsx), fed by the ported detector in spotcore.mjs.
+// tests/test_verticality_vision.py (plus optional ArUco black ink or dark shaft edge), its
+// magnified core, and the row profile with a Gaussian fitted to the unsaturated halo. Right is
+// a replica of the operator panel's target view and inline exposure bar
+// (VerticalityPanel.tsx + VerticalityExposureControl.tsx), fed by the ported detector in spotcore.mjs.
 import { spotCoreScript } from "./spotcore.mjs";
 
 export const spotCss = `
@@ -14,22 +15,26 @@ export const spotCss = `
 .cam #lab-paper{cursor:crosshair;touch-action:none;outline:none;box-shadow:0 0 0 1px var(--rule)}
 .cam #lab-paper:focus-visible{box-shadow:0 0 0 2px var(--accent)}
 .cam #lab-profile{margin-top:10px}
-.cam .side label{display:grid;grid-template-columns:44px minmax(0,1fr) 30px;align-items:center;gap:6px}
+.cam .side label{display:grid;grid-template-columns:44px minmax(0,1fr) 34px;align-items:center;gap:6px}
 .cam .sliders{display:grid;gap:4px}
 .cam .side input[type=range]{width:100%;accent-color:var(--accent);margin:0}
 .cam .side output{font:10.5px var(--mono);text-align:right;color:var(--text-2)}
+.cam .side .s-scene{display:grid;gap:4px}
+.cam .side .s-scene button{appearance:none;border:0;background:var(--well);color:var(--text-2);border-radius:6px;padding:4px 8px;font:12.5px/1.35 var(--sans);text-align:left;cursor:pointer}
+.cam .side .s-scene button:hover{color:var(--ink)}
+.cam .side .s-scene button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--rule)}
 
 /* Replica of the operator panel; tokens copied from web/src/styles.css */
 .app [hidden]{display:none!important}
-.app{--a-surface:#fff;--a-line:rgba(0,0,0,.08);--a-line-strong:rgba(0,0,0,.16);--a-text:#1d1d1f;--a-text-2:#6e6e73;--a-text-3:#86868b;
+.app{--a-surface:#fff;--a-surface-2:#f5f5f7;--a-line:rgba(0,0,0,.08);--a-line-strong:rgba(0,0,0,.16);--a-text:#1d1d1f;--a-text-2:#6e6e73;--a-text-3:#86868b;
   --a-accent:#0071e3;--a-accent-soft:rgba(0,113,227,.1);--a-ok:#248a3d;--a-ok-soft:rgba(52,199,89,.14);--a-warn:#c93400;--a-warn-soft:rgba(255,149,0,.14);
   --a-bad:#e0241b;--a-bad-soft:rgba(255,59,48,.11);--hud-bg:#fbfbfd;--hud-grid:rgba(0,0,0,.05);--hud-ring:rgba(0,0,0,.18);--hud-label:rgba(0,0,0,.45);
   --hud-ref:#c93400;--hud-spot:#248a3d;--a-shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04);
   font:12px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--a-text);display:flex;flex-direction:column;gap:8px}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .app{--a-surface:#1c1c1e;--a-line:rgba(255,255,255,.1);--a-line-strong:rgba(255,255,255,.18);--a-text:#f5f5f7;--a-text-2:#a1a1a6;--a-text-3:#6e6e73;
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .app{--a-surface:#1c1c1e;--a-surface-2:#2c2c2e;--a-line:rgba(255,255,255,.1);--a-line-strong:rgba(255,255,255,.18);--a-text:#f5f5f7;--a-text-2:#a1a1a6;--a-text-3:#6e6e73;
   --a-accent:#0a84ff;--a-accent-soft:rgba(10,132,255,.16);--a-ok:#30d158;--a-ok-soft:rgba(48,209,88,.15);--a-warn:#ff9f0a;--a-warn-soft:rgba(255,159,10,.16);--a-bad:#ff453a;--a-bad-soft:rgba(255,69,58,.16);
   --hud-bg:#0a0a0c;--hud-grid:rgba(255,255,255,.045);--hud-ring:rgba(255,255,255,.16);--hud-label:rgba(255,255,255,.42);--hud-ref:#ff9f0a;--hud-spot:#30d158;--a-shadow:none}}
-:root[data-theme="dark"] .app{--a-surface:#1c1c1e;--a-line:rgba(255,255,255,.1);--a-line-strong:rgba(255,255,255,.18);--a-text:#f5f5f7;--a-text-2:#a1a1a6;--a-text-3:#6e6e73;
+:root[data-theme="dark"] .app{--a-surface:#1c1c1e;--a-surface-2:#2c2c2e;--a-line:rgba(255,255,255,.1);--a-line-strong:rgba(255,255,255,.18);--a-text:#f5f5f7;--a-text-2:#a1a1a6;--a-text-3:#6e6e73;
   --a-accent:#0a84ff;--a-accent-soft:rgba(10,132,255,.16);--a-ok:#30d158;--a-ok-soft:rgba(48,209,88,.15);--a-warn:#ff9f0a;--a-warn-soft:rgba(255,159,10,.16);--a-bad:#ff453a;--a-bad-soft:rgba(255,69,58,.16);
   --hud-bg:#0a0a0c;--hud-grid:rgba(255,255,255,.045);--hud-ring:rgba(255,255,255,.16);--hud-label:rgba(255,255,255,.42);--hud-ref:#ff9f0a;--hud-spot:#30d158;--a-shadow:none}
 .app .app-card{flex:1;display:flex;flex-direction:column;min-height:0;background:var(--a-surface);border-radius:12px;box-shadow:var(--a-shadow),0 0 0 1px var(--a-line);overflow:hidden}
@@ -42,12 +47,20 @@ export const spotCss = `
 .app .badge.warn{background:var(--a-warn-soft);color:var(--a-warn)}
 .app .badge.bad{background:var(--a-bad-soft);color:var(--a-bad)}
 .app .badge.info{background:var(--a-accent-soft);color:var(--a-accent)}
-.app .app-hud{position:relative;flex:1;min-height:170px;background:var(--hud-bg)}
+.app .app-hud{position:relative;flex:1;min-height:164px;background:var(--hud-bg)}
 .app .app-hud canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
 .app .hud-empty,.app .hud-dist{position:absolute;font-size:10.5px;pointer-events:none}
 .app .hud-empty{left:50%;top:calc(50% + 30px);transform:translateX(-50%);padding:3px 10px;border-radius:999px;background:var(--a-surface);border:1px solid var(--a-line);color:var(--a-text-2);white-space:nowrap}
 .app .hud-dist{right:8px;bottom:8px;padding:3px 8px;border-radius:7px;background:var(--a-surface);border:1px solid var(--a-line-strong);font-family:var(--mono);font-variant-numeric:tabular-nums}
 .app .hud-dist.alert{border-color:var(--a-bad);background:var(--a-bad-soft);color:var(--a-bad)}
+.app .expbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:7px 9px;border-radius:10px;background:var(--a-surface);box-shadow:var(--a-shadow),0 0 0 1px var(--a-line);font-size:11px}
+.app .expbar.sat{background:var(--a-bad-soft);box-shadow:0 0 0 1px color-mix(in srgb,var(--a-bad) 45%,transparent)}
+.app .expbar .exp-info{display:flex;align-items:center;gap:6px;min-width:0}
+.app .expbar .exp-val{font-family:var(--mono);color:var(--a-text-2)}
+.app .expbar .exp-btns{display:flex;gap:4px}
+.app .expbar button{appearance:none;border:0;border-radius:6px;padding:3px 8px;font:550 10.5px/1.3 inherit;background:var(--a-surface-2);color:var(--a-text);cursor:pointer;box-shadow:0 0 0 1px var(--a-line)}
+.app .expbar button:hover{filter:brightness(.96)}
+.app .expbar.sat button.dec{background:var(--a-accent);color:#fff;box-shadow:none}
 .app .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .app .tile{display:grid;gap:1px;padding:7px 9px;border-radius:12px;background:var(--a-surface);box-shadow:var(--a-shadow),0 0 0 1px var(--a-line);min-width:0}
 .app .tile span{font-size:10px;font-weight:550;color:var(--a-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -66,6 +79,7 @@ export const spotCss = `
   .cam .sliders{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
   .cam .side label{grid-template-columns:minmax(0,1fr) auto;gap:2px 4px}
   .cam .side label input{grid-column:1/3;grid-row:2}
+  .cam .side .s-scene{grid-template-columns:repeat(3,minmax(0,1fr))}
   .cam .side dl.s-read{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:0 8px;font-size:10.5px}
   .app .app-hud{flex:none;aspect-ratio:3/2;min-height:0}
 }
@@ -88,16 +102,25 @@ export const spotMarkup = `
         <div class="hud-empty" id="lab-empty" hidden>Waiting for the laser spot</div>
         <div class="hud-dist" id="lab-dist" hidden></div></div>
     </section>
+    <div class="expbar" id="lab-expbar" role="group" aria-label="Inline camera exposure control">
+      <div class="exp-info"><strong>Exposure</strong><span class="exp-val" id="lab-exp-v">3.00 ms</span><span class="badge bad" id="lab-exp-sat" hidden>Lower exposure</span></div>
+      <div class="exp-btns"><button type="button" class="dec" id="lab-exp-dec">Exp −</button><button type="button" id="lab-exp-inc">Exp +</button></div>
+    </div>
     <div class="tiles">
-      <div class="tile"><span>Laser height H</span><b>12.40<small>m</small></b><i>live</i></div>
-      <div class="tile" id="lab-tx"><span>X deviation dX</span><b id="lab-dx">—</b><i>limit ±3.0 mm</i></div>
-      <div class="tile" id="lab-ty"><span>Y deviation dY</span><b id="lab-dy">—</b><i>limit ±3.0 mm</i></div>
+      <div class="tile"><span>Laser height H</span><b>12.400<small>m</small></b><i>live</i></div>
+      <div class="tile" id="lab-tx"><span>X deviation dX</span><b id="lab-dx">—</b><i>limit ±2.0 mm</i></div>
+      <div class="tile" id="lab-ty"><span>Y deviation dY</span><b id="lab-dy">—</b><i>limit ±2.0 mm</i></div>
     </div>
   </div>
   <div class="side">
     <p class="s-hint">Drag the spot on the camera frame</p>
     <p class="s-keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 1 px</p><p class="s-keys"><kbd>Shift</kbd> 10 px</p>
     <div class="s-group"><span>Reference</span><div class="s-seg"><button type="button" id="lab-set">Set here<kbd>S</kbd></button><button type="button" id="lab-clear">Clear<kbd>R</kbd></button></div></div>
+    <div class="s-group"><span>Paper scene</span><div class="s-scene" role="group" aria-label="Target paper scene">
+      <button type="button" data-scene="clean" aria-pressed="true">Clean paper</button>
+      <button type="button" data-scene="ink" aria-pressed="false">ArUco ink + warm WB</button>
+      <button type="button" data-scene="edge" aria-pressed="false">Dark shaft edge</button>
+    </div></div>
     <div class="s-group"><span>Beam</span><div class="sliders">
     <label>σ <input id="lab-sigma" type="range" min="3" max="12" step="0.5" value="6"><output id="lab-sigma-v">6.0</output></label>
     <label>Peak G <input id="lab-amp" type="range" min="40" max="600" step="10" value="400"><output id="lab-amp-v">400</output></label>
@@ -112,20 +135,34 @@ const labScript = `
 {
 const paper = document.querySelector("#lab-paper");
 if (paper) {
-  const W = 640, H = 480, SCALE = 0.256557, TOL = 3;
-  const BG = [170, 178, 172];
+  const W = 640, H = 480, SCALE = 0.256557, TOL = 2.0, EXP_STEP = 1.4;
   const $ = (s) => document.querySelector(s);
   const panel = $("#lab-panel"), prof = $("#lab-profile");
   const pctx = paper.getContext("2d"), fctx = prof.getContext("2d"), hctx = panel.getContext("2d");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const st = { x: 331.4, y: 233.2, sigma: 6, amp: 400, noise: 2, ref: [320, 240], prev: null, det: null };
-  let base = null, baseNoise = -1;
+  const st = { x: 326.8, y: 234.6, sigma: 6, amp: 400, expUs: 3000, noise: 2, scene: "clean", ref: [320, 240], prev: null, det: null };
+  let base = null, baseKey = "";
   const css = (el, n) => getComputedStyle(el).getPropertyValue(n).trim();
 
   const frame = () => {
-    if (baseNoise !== st.noise) { base = RS.paperFrame(W, H, 3, BG, st.noise); baseNoise = st.noise; }
+    const key = st.scene + ":" + st.noise;
+    if (baseKey !== key) {
+      const bg = st.scene === "ink" ? [150, 174, 192] : [170, 178, 172];
+      base = RS.paperFrame(W, H, 3, bg, st.noise);
+      if (st.scene === "ink") {
+        // Simulated ArUco black fiducial ink border near the spot
+        RS.fillRect(base, 368, 200, 412, 260, [26, 30, 34]);
+        RS.fillRect(base, 376, 208, 390, 226, bg);
+        RS.fillRect(base, 392, 232, 404, 252, bg);
+      } else if (st.scene === "edge") {
+        // Dark hoistway drop-off to the right of the target paper
+        RS.fillRect(base, 516, 0, W, H, [18, 20, 19]);
+      }
+      baseKey = key;
+    }
     const f = { w: W, h: H, ch: base.ch.map((a) => Float32Array.from(a)) };
-    RS.addSpot(f, st.x, st.y, st.sigma, [st.amp * 0.15, st.amp, st.amp * 0.225]);
+    const effAmp = st.amp * (st.expUs / 3000);
+    RS.addSpot(f, st.x, st.y, st.sigma, [effAmp * 0.15, effAmp, effAmp * 0.225]);
     return RS.toU8(f);
   };
 
@@ -134,10 +171,10 @@ if (paper) {
     for (let i = 0, j = 0; i < W * H; i++, j += 4) { id.data[j] = img.r[i]; id.data[j + 1] = img.g[i]; id.data[j + 2] = img.b[i]; id.data[j + 3] = 255; }
     pctx.putImageData(id, 0, 0);
     if (!det || det.none) return;
-    // magnified core: 48 × 48 px around the centroid, ×3, in the corner away from the spot
     const R = 24, Z = 3, S = R * 2 * Z;
     const ix = det.x < W / 2 ? W - S - 14 : 14, iy = det.y < H / 2 ? H - S - 14 : 14;
-    const sx = Math.round(det.x) - R, sy = Math.round(det.y) - R;
+    const sx = Math.max(0, Math.min(W - R * 2, Math.round(det.x) - R));
+    const sy = Math.max(0, Math.min(H - R * 2, Math.round(det.y) - R));
     pctx.imageSmoothingEnabled = false;
     pctx.drawImage(paper, sx, sy, R * 2, R * 2, ix, iy, S, S);
     pctx.strokeStyle = "rgba(255,255,255,.9)"; pctx.lineWidth = 2;
@@ -163,7 +200,7 @@ if (paper) {
     for (let x = x0; x <= x0 + half * 2; x++) if (x >= 0 && x < W) { xs.push(x); vs.push(img.g[row * W + x]); }
     const fit = RS.fitGaussian(xs, vs, det.background, det.threshold, 250);
     const top = Math.max(270, fit ? Math.min(det.background + fit.peak, 900) + 15 : 0);
-    const lo = det.background - 20;
+    const lo = Math.min(det.background - 20, Math.min(...vs) - 10);
     const X = (x) => L + ((x - x0) / (half * 2)) * (w - L - Rm);
     const Y = (v) => T + (1 - (v - lo) / (top - lo)) * (h - T - B);
     fctx.lineWidth = 1.5;
@@ -173,7 +210,7 @@ if (paper) {
     fctx.beginPath(); fctx.moveTo(L, Y(250)); fctx.lineTo(w - Rm, Y(250)); fctx.stroke();
     fctx.setLineDash([]);
     fctx.fillStyle = ink;
-    fctx.textAlign = "right"; fctx.fillText("paper " + det.background.toFixed(0), w - Rm, Y(det.background) - 16); fctx.textAlign = "left";
+    fctx.textAlign = "right"; fctx.fillText("local bg " + det.background.toFixed(0), w - Rm, Y(det.background) - 14); fctx.textAlign = "left";
     fctx.fillText("saturation 250", L, Y(250) - 8);
     if (fit) {
       fctx.strokeStyle = acc; fctx.lineWidth = 3;
@@ -201,8 +238,7 @@ if (paper) {
     return fit;
   };
 
-  // ---- target view: same drawing as VerticalityPanel.tsx, labels translated ----
-  let cssW = 1, cssH = 1, viewMm = 10, hudFrame = 0, anim = 0, visible = true;
+  let cssW = 1, cssH = 1, viewMm = 8, hudFrame = 0, anim = 0, visible = true;
   const resize = () => {
     const r = panel.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
     cssW = Math.max(1, r.width); cssH = Math.max(1, r.height);
@@ -228,9 +264,9 @@ if (paper) {
     ctx.stroke();
     const d = st.det, spot = d && !d.none ? [d.x, d.y] : null, ref = st.ref;
     const center = ref ?? spot ?? [W / 2, H / 2];
-    let target = TOL * 2.2;
+    let target = TOL * 2.4;
     if (ref && spot) target = Math.max(target, Math.hypot(spot[0] - ref[0], spot[1] - ref[1]) * SCALE * 1.4);
-    else if (!ref) target = Math.max(target, 30);
+    else if (!ref) target = Math.max(target, 25);
     viewMm += (target - viewMm) * (hudFrame === 1 || reduce ? 1 : 0.15);
     const k = ((Math.min(w, h) / 2) * 0.92) / viewMm;
     const mx = (px) => cx + (px - center[0]) * SCALE * k, my = (py) => cy + (py - center[1]) * SCALE * k;
@@ -244,7 +280,6 @@ if (paper) {
       const rp = rmm * k;
       ctx.beginPath(); ctx.arc(cx, cy, rp, 0, Math.PI * 2);
       ctx.strokeStyle = col.ring; ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.stroke(); ctx.setLineDash([]);
-      // label on the ring's free side: top-left when the spot sits top-right, and so on
       const sx = marks[0] && marks[0][0] > cx ? -1 : 1, sy = marks[0] && marks[0][1] < cy ? 1 : -1;
       const lx = cx + sx * rp * 0.707 + (sx > 0 ? 4 : -4), ly = cy + sy * rp * 0.707 + (sy > 0 ? 12 : -4);
       if (!marks.some(([px, py]) => Math.abs(px - lx) < 34 && Math.abs(py - ly) < 16)) rings.push([rmm + " mm", lx, ly, sx]);
@@ -276,15 +311,20 @@ if (paper) {
   const kick = () => { cancelAnimationFrame(anim); hud(); };
 
   const signed = (v) => (v >= 0 ? "+" : "") + v.toFixed(2);
-  const REJECT = { clipped: "Spot clipped by the edge", ambiguous: "Several candidate spots" };
+  const REJECT = { clipped: "Spot clipped by edge", ambiguous: "Multiple candidate spots" };
   const ui = () => {
     const fit = st.fit;
     const d = st.det, spot = d && !d.none ? d : null, ref = st.ref;
     const badges = [[spot ? "ok" : "warn", spot ? "Spot locked" : "No spot"], [ref ? "info" : "", ref ? "Reference set" : "No reference"]];
     if (spot && spot.saturated) badges.push(["bad", "Over-exposed"]);
-    if (spot && !spot.usable) badges.push(["bad", REJECT[spot.reject_reason] || "Spot unusable"]);
+    if (spot && !spot.usable) badges.push(["bad", spot.dark_edge_clipped ? "Clipped by paper edge" : REJECT[spot.reject_reason] || "Spot unusable"]);
     $("#lab-badges").innerHTML = badges.map(([t, s]) => '<span class="badge ' + t + '">' + s + "</span>").join("");
     $("#lab-empty").hidden = !!spot;
+    const expBar = $("#lab-expbar");
+    const isSat = Boolean(spot && spot.saturated);
+    expBar.classList.toggle("sat", isSat);
+    $("#lab-exp-v").textContent = (st.expUs / 1000).toFixed(2) + " ms";
+    $("#lab-exp-sat").hidden = !isSat;
     const dx = spot && ref ? (spot.x - ref[0]) * SCALE : null, dy = spot && ref ? (spot.y - ref[1]) * SCALE : null;
     const dist = $("#lab-dist");
     dist.hidden = dx == null;
@@ -297,6 +337,7 @@ if (paper) {
     $("#lab-clear").disabled = !ref;
     const rows = spot
       ? [["Centroid", spot.x.toFixed(1) + ", " + spot.y.toFixed(1)], ["Error", Math.hypot(spot.x - st.x, spot.y - st.y).toFixed(3) + " px"],
+         ["WB gain", spot.chroma_gain != null ? spot.chroma_gain.toFixed(2) + "×" : "—"],
          ["Fit σ", fit ? fit.sigma.toFixed(2) + " px" : "—"], ["Saturated", Math.round(spot.saturated_frac * 100) + "%"], ["Halo", spot.halo + " px"]]
       : [["Spot", "none"]];
     $("#lab-read").innerHTML = rows.map(([k, v]) => "<dt>" + k + "</dt><dd>" + v + "</dd>").join("");
@@ -310,6 +351,7 @@ if (paper) {
     drawFrame(img, det);
     st.fit = drawProfile(img, det);
     ui();
+    col = colors();
     kick();
   };
   let queued = false;
@@ -347,6 +389,23 @@ if (paper) {
   });
   $("#lab-set").addEventListener("click", setRef);
   $("#lab-clear").addEventListener("click", clearRef);
+  const stepExp = (factor) => {
+    const next = Math.round(st.expUs * factor);
+    st.expUs = Math.max(200, Math.min(33000, factor > 1 ? Math.max(st.expUs + 1, next) : Math.min(st.expUs - 1, next)));
+    render();
+  };
+  $("#lab-exp-dec").addEventListener("click", () => stepExp(1 / EXP_STEP));
+  $("#lab-exp-inc").addEventListener("click", () => stepExp(EXP_STEP));
+  const sceneBtns = [...document.querySelectorAll("#cam [data-scene]")];
+  for (const b of sceneBtns) b.addEventListener("click", () => {
+    st.scene = b.dataset.scene;
+    for (const x of sceneBtns) x.setAttribute("aria-pressed", String(x === b));
+    if (st.scene === "edge") { st.x = 511; st.y = 240; }
+    else if (st.scene === "ink") { st.x = 340; st.y = 232; }
+    else { st.x = 326.8; st.y = 234.6; }
+    st.prev = null;
+    render();
+  });
   const bind = (id, key, fmt) => {
     const el = $(id), out = $(id + "-v");
     el.addEventListener("input", () => { st[key] = +el.value; out.textContent = fmt(st[key]); render(); });
@@ -357,9 +416,9 @@ if (paper) {
 
   if ("ResizeObserver" in window) new ResizeObserver(() => { resize(); kick(); }).observe(panel);
   if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) kick(); else cancelAnimationFrame(anim); }).observe(panel);
+  window.addEventListener("rail:theme", () => { col = colors(); render(); });
   resize();
   paint();
-  // layout can still move after the script runs (web fonts, images): size the target view again
   const settle = () => { resize(); kick(); };
   addEventListener("load", settle);
   if (document.fonts) document.fonts.ready.then(settle);

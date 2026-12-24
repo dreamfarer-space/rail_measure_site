@@ -2,86 +2,88 @@
 title: Spatial measurement
 nav: Spatial measurement
 kicker: Measurement 02
-lede: Stereo depth sensing and inertial gravity vectors quantify hoistway clearances, component separations, and shaft cross-sections without contact.
-meta: 200–12000 mm range · RANSAC reference plane · Four evidence files
+lede: Active 800P stereo depth, calibrated inertial gravity vectors, and robust coordinate fusion quantify hoistway dimensions, car-top clearances, and shaft envelopes without contact.
+meta: 800P stereo · 200–12000 mm · IR flood · IMU leveled
 ---
 
 ## Depth {#depth}
 
-Spatial measurement is executed by Node 2 utilizing an OAK-D Pro W stereo camera equipped with an infrared speckle dot projector and an integrated inertial measurement unit (IMU). The active IR pattern projects textured speckles onto featureless hoistway surfaces, enabling stereo disparity matching across dark, untextured concrete walls, metal brackets, and elevator car tops.
+Spatial measurement runs on Node 2 using an OAK-D Pro W stereo camera with an integrated inertial measurement unit (IMU). Production configuration (`configs/config.pi-spatial-defect.json`) runs the stereo pair at **800P** producing 16:9 aligned `1280×720` depth (`200–12000 mm` working envelope), **uniform IR flood illumination** (`ir_flood_ma: 800`, `ir_dot_projector_ma: 0`) to illuminate dark hoistways without introducing periodic speckle-aliasing mismatches on smooth or mid-range planes (the IR dot projector remains hardware-capable and configurable), and **calibrated IMU streams** (`imu_calibrated: true`, preferring BNO086 calibrated accelerometer/gyroscope with automatic RAW fallback on BMI270).
 
-Cart B carries the camera on a two-servo head. Servo 5 turns a disc on four standoffs through 0–180°; servo 6, lying on that disc, tilts a U-bracket through 45–135°, and the camera hangs at the bracket's end with its heatsink to the back. At 90° and 90° it looks straight out of the cart into the shaft; tilting toward 45° brings the car top below into view.
+Cart B carries the camera on a two-servo head. Servo 5 pans the turntable through 0–180°; servo 6 tilts the U-bracket through 45–135°. At 90° / 90° it looks straight out across the shaft; tilting toward 45° brings the car top below into view.
 
 [[figure:cart-b]]
 
-The camera is configured for a 200–12000 mm depth range; that is a working envelope, not a guarantee of accuracy across the whole span. To prevent operators from taking measurements against stale image frames during intermittent network latency or hardware stalls, the system enforces strict timestamp freshness. If camera frame data is older than 2 s, snapshot and calculation endpoints immediately return HTTP 503 Service Unavailable, preventing operators from confirming measurements against outdated scene states.
+Live video streams through an on-device **hardware MJPEG encoder** (`overlay=0` by default, capped at 8 concurrent clients with a 30 s idle timeout), while the browser draws responsive SVG measurement overlays client-side with a poll-staleness guard. Every freshness gate uses monotonic host timestamps (`time.monotonic()`): if depth or RGB frames are older than `2.0 s`, snapshot, evidence, and shaft endpoints return HTTP 503 Service Unavailable rather than operating on stale scenes.
 
 ## Two points {#two-points}
 
-To measure mechanical clearances between isolated elevator components—such as rail bracket gaps, sill separations, or cable clearances—the operator stops Cart B at the inspection height and selects two points (P1 and P2) on textured surfaces in the live video stream.
+To measure separations between structural features—rail brackets, sill gaps, or equipment offsets—the operator stops Cart B and picks two points (P1 and P2) on flat, textured surfaces. Endpoints can be dragged directly or nudged by 1 px (`Shift` for 5 px) under a 4× corner loupe; any endpoint move increments `roi_version` and starts a fresh sampling window.
 
-The system retrieves fused stereo depth at both pixel coordinates and projects them into 3D camera coordinates to compute the Euclidean distance. When the onboard IMU is active, the system extracts the true gravity vector, resolving the 3D vector into a gravity-aligned vertical height difference (where P2 higher than P1 is reported as positive) and a horizontal projection.
+Each DepthAI spatial packet is matched by sequence number or device timestamp (`≤ 50 ms` skew) to its exact host depth frame (`_match_depth_for_spatial`). A point is rejected if the host ROI is sparse (`< 6` device pixels or `< 30%` valid ratio), straddles an object edge (`P90 − P10 > max(60 mm, 5% · Z)`), or lacks matched host quality (`quality_unknown`). Three consecutive invalid frames at the window tail immediately withdraw `ready`.
 
-For precise sub-centimeter alignment, the operator can drag the points directly on the touchscreen or adjust them via endpoint nudge controls. Tapping the nudge buttons shifts an endpoint by 1 px, while holding Shift shifts it by 5 px. A magnified inspection loupe renders in the corner of the preview to ensure points do not slip off narrow bracket edges.
+Across the 10-frame averaging window (`≥ 5` valid frames and `≥ 70%` valid ratio), `rail_measure/spatial/spatial_measurement.py` applies an **adaptive distance-scaled odd-unbiased MAD outlier filter** (`min(3 · σ_limit, 4 · σ_mad)` when `≥ 6` frames), undistorts P1/P2 camera rays through calibrated intrinsics (`perspective` or `fisheye`), and fuses surviving 3D coordinates with **Huber weights (`δ = 1.345`)**—applying one scalar weight per frame to `(x, y, z)` jointly so ray geometry stays coupled while edge-of-threshold depth spikes lose leverage.
+
+When calibrated IMU extrinsics pass proper-rotation validation (`det = +1`) and the gimbal is stationary, the fused vector splits along true gravity into a vertical height difference (P2 higher is positive) and a horizontal projection. If the IMU is disabled, moving, or uncalibrated, Node 2 fails closed and reports `—` rather than pretending image-Y is vertical.
 
 [[figure:spatial-two]]
 
-| Coordinate mode | Geometric basis | Coordinate reference | Operator adjustment |
+| Measurement output | Geometric basis | Quality gate | Operator adjustment |
 |---|---|---|---|
-| 3D distance | Fused stereo depth at P1 and P2 | Camera optical frame | Direct drag or 1 px / 5 px nudge |
-| Vertical difference | Projection along IMU gravity vector | True vertical (gravity aligned) | Dependent on stable IMU orientation |
-| Horizontal projection | Vector component orthogonal to gravity | Horizontal plane | Insensitive to camera mounting tilt |
+| 3D distance | Huber-fused 3D coordinates along undistorted rays | Adaptive MAD + Z σ ≤ max(20 mm, 2% · Z) | Drag or 1 px / 5 px nudge + 4× loupe |
+| Vertical difference | Dot product along validated IMU gravity vector | Fail-closed when IMU missing or gimbal moving | Insensitive to camera pitch/roll |
+| Horizontal projection | Orthogonal complement to IMU gravity | Same fail-closed IMU gate | Independent of mounting tilt |
 
 ## Clearance {#clearance}
 
-Verifying overhead clearance above the elevator car top is a safety-critical procedure required to ensure maintenance personnel are protected from crushing hazards beneath overhead beams and shaft ceilings.
+Verifying overhead clearance above an elevator car top protects maintenance personnel from crushing hazards beneath beams and shaft ceilings. The operator drags a blue reference box over the flat car-top standing surface and an orange upper box over the overhead structure (`car_top.py`).
 
-The operator initiates the clearance procedure by dragging a bounding box over the flat, unobstructed standing surface of the car top to define the reference plane. The system executes RANSAC plane fitting over hundreds of sampled depth points inside the box rather than relying on an arbitrary center pixel. The reference plane is rejected if fitting residuals are excessive, inlier ratios fall below threshold, or plane tilt exceeds `max_reference_tilt_deg`.
+1. **RANSAC + IMU plane leveling**: samples inside the reference box must yield at least `150` valid points, `≥ 60%` RANSAC inliers (`15 mm` threshold), `RMS ≤ 12 mm`, and tilt `≤ 10°` relative to gravity. When IMU gravity is valid, the reference plane is snapped to true level (`n = up`, `c = median(inliers · up)`), preventing slight surface noise from tilting the clearance projection across the upper box.
+2. **3×3 spatial neighborhood support**: before scoring overhead pixels, `_spatial_support_grid()` rejects isolated flying depth pixels that lack at least `2` agreeing 3×3 neighbors within `max(60 mm, 5% · Z)`—eliminating stray spikes while preserving narrow pipes and brackets.
+3. **Hardened 6×8 grid scoring**: each cell requires `≥ 30%` valid depth and at least **`min_cell_above_points = 5`** supported points above the `30 mm` surface margin; otherwise it stays **`unknown`**. Measured cells report the 5th percentile of vertical heights above the reference plane. Cells with valid depth entirely below `30 mm` are marked `excluded` and trigger an explicit warning to verify flush protrusions with a straightedge.
+4. **Multi-frame aggregation (`5 Hz`, `3 s` window)**: cells are finalized by majority vote (`≥ 50%` of valid frames), per-cell MAD outlier culling (`max(3·MAD, 15 mm)`), and median height, requiring `≥ 50%` known cells, `< 3` trailing invalid frames, and bounded minimum-clearance jitter.
 
-Next, the operator drags a second bounding box over the overhead structure, encompassing the shaft ceiling, horizontal beams, car-top equipment, or guard rails. The system divides this upper region into a regular inspection grid (`grid_rows × grid_cols`). For each grid cell, depth points are projected along the gravity vector onto the reference plane, and the system computes a low percentile of vertical distances (`cell_percentile`) to isolate the lowest protruding obstacle.
-
-A fundamental safety rule governs grid processing: unknown cells—areas lacking valid depth due to specular reflections, glass, thin wire ropes, or occlusion—are explicitly marked as unknown and are never treated as empty space.
+Unknown cells—from glare, glass, thin hoist ropes, occlusion, or `< 5` supported pixels—are never treated as clear space, and a warning flags whenever the lowest cell borders an unknown cell.
 
 ::: note 1
-grid cells lacking depth returns are classified as unknown obstacles rather than open clearance to prevent false negative safety clearances
+cells with sparse depth or fewer than five spatially supported overhead points stay unknown so missing depth is never misread as safe overhead clearance
 :::
 
 [[figure:spatial-clear]]
 
 ## Evidence {#evidence}
 
-When the operator confirms a clearance measurement, Node 2 freezes the calculation window and compiles four evidence files into the local archive (retained subject to the configured retention period):
+Confirming a two-point or clearance reading freezes it in the UI so live depth fluctuations cannot overwrite it, captures an annotated snapshot, and—for car-top clearance—compiles four local evidence files on Node 2:
 
-1. Top view (`car_top_*_plan.png`): an orthographic projection looking downward along the gravity vector. The car-top standing surface is rendered in blue, overhead obstacles are color-coded from red (minimum clearance) to green (maximum clearance), and a prominent crosshair marks the critical lowest point.
-2. Clearance profile (`*_section.png`): a cross-sectional elevation plot showing the lowest overhead profile across the width of the car top, with unobserved or occluded regions marked by diagonal hatching.
-3. Colored point cloud (`.ply`): a full 3D point cloud capturing the spatial relationship between the reference plane and upper structures, suitable for external CAD or mesh review.
-4. Quality JSON record: a detailed metadata file recording per-frame window depth measurements, RANSAC plane parameters, IMU gravity vectors, and sensor quality flags.
-
-| Evidence file | File format | Primary visual and numerical content |
+| Evidence file | Format | Primary visual and numerical content |
 |---|---|---|
-| Top view | PNG image | Plan view with blue reference plane and red-to-green obstruction contours |
-| Clearance profile | PNG image | Elevation cross-section showing lowest structure with hatched unknown zones |
-| Point cloud | PLY file | Fused 3D geometric mesh preserving true physical distances |
-| Quality log | JSON file | Per-frame depth statistics, RANSAC fit residuals, and IMU gravity vectors |
+| Top view (`car_top_*_plan.png`) | PNG | Orthographic gravity-aligned plan: blue reference surface, red-to-green obstacle contours, lowest-point crosshair |
+| Clearance profile (`*_section.png`) | PNG | Elevation cross-section of lowest overhead height with diagonal hatching over unknown columns |
+| Point cloud (`.ply`) | Binary PLY | Full undistorted 3D scene points preserving true physical coordinates |
+| Quality log (`.json`) | JSON | Calibration metadata, IMU extrinsics status, fused metrics, and every per-frame window result |
 
-These artifacts provide verifiable documentation that can be audited long after the physical inspection cart has been removed from the hoistway.
+Evidence bundles referenced by any saved session are **pinned** so the 30-day / 2 GB retention cleanup never evicts them; unreferenced bundles are cleaned as atomic sibling sets, and if pinned data plus a new export exceeds the quota, the new files are rolled back cleanly with HTTP 507.
 
 ## Shaft station {#shaft-station}
 
-To assess entire shaft dimensions, Node 2 operates in coordination with a dual-axis pan-tilt gimbal mounted on Cart B. The operator positions Cart B at a designated station height and commands the gimbal to sweep through a complete 360° horizontal revolution.
+Because Cart A carries the laser rangefinder and Cart B carries the gimbal camera independently on the same rail, Cart B cannot read Cart A's laser directly as its own elevation. Before each station sweep, the operator performs a **Cart B height fix** (`rail_measure/geometry/cart_height.py`) via one of three methods:
 
-The capture routine spans 20 s by default. During the initial 1.0 s, the gimbal remains completely stationary to allow the system to estimate gyroscope zero-bias drift. As the camera pans, an onboard motion filter monitors rotational velocity; any frames where angular velocity exceeds `max_gyro_dps` are dropped to prevent motion blur from distorting depth.
+- **Cart A ArUco marker (primary)**: tilt down to view the 120 mm `DICT_4X4_50` ID 7 marker on Cart A (`laser_height + laser_to_marker_m + Δz_pivot_to_marker`, cross-checked against PnP within `30 mm`).
+- **Pit floor**: near the bottom, tilt down to the floor within `5.0 m` (`pit_floor_elevation_m + Δz_pivot_to_floor`).
+- **Shaft ceiling / top slab**: near the top, tilt up to the ceiling within `5.0 m` (`top_elevation_m − Δz_top_to_pivot`).
 
-From the accumulated point cloud slice, the system fits vertical wall planes to resolve clear shaft width, clear shaft depth, two diagonal spans, four interior corner angles, and wall tilt relative to the gimbal pivot. Multiple station sweeps at varying heights are aggregated to build a full-height clearance envelope.
+Height fixes are guarded by generation-CAS invalidation: a fix expires after `300 s`, whenever Cart A's laser shifts more than `0.01 m`, or whenever the operator drives Cart B vertically (in-flight measurements are discarded if the generation counter changes during computation).
+
+Once leveled, a 20 s 360° gimbal sweep begins with `1.0 s` stationary for gyroscope zero-bias estimation; frames exceeding `max_gyro_dps = 8°/s` are dropped, and points inside a `±0.25 m` horizontal slab (`0.3–4.0 m` range) fit vertical wall planes (`±10°` tolerance) plus wall protrusions `> 50 mm`. Multi-station sweeps intersect all station half-planes to compute the **full-height minimum clearance envelope** (largest axis-aligned inscribed rectangle) and wall-deviation profiles relative to the lowest station (default `±25 mm` reference band). Legacy door-opening and level modes (modes 5 and 6) are retired; existing records in older sessions remain read-only.
+
+[[figure:shaft-station]]
 
 ## Limits {#limits}
 
-A clear distinction must be maintained between hoistway envelope dimensions and usable car-top safety space: a shaft cross-section is not the usable car-top area, and total top-floor height is not car-top clearance.
+A shaft cross-section is not usable car-top refuge area, and total top-floor height is not car-top overhead clearance. Wall deviations are measured relative to each station's gimbal pivot and include Cart B's own lateral rail sway; Cart A's verticality log cannot be used to correct Cart B's horizontal offset.
 
-Stereo depth resolution degrades quadratically with increasing distance, meaning measurements taken at 8 m possess significantly greater uncertainty than measurements taken at 1 m. Furthermore, car-top clearance evaluations represent static geometry at the current stationary cart position; they do not simulate dynamic buffer compression or counterweight overtravel conditions.
-
-Finally, spatial measurements serve as a screening tool to highlight potential spatial non-conformances. Certified elevator sign-off requires independent verification using calibrated steel tape or laser distance meters.
+Stereo depth uncertainty scales roughly with distance squared, so long-range measurements carry far larger error than 1–2 m spans. Car-top clearances reflect static geometry at the current stationary car position—not buffer compression or counterweight overtravel. Critical hoistway dimensions must always be verified with a calibrated steel tape or laser distance meter before regulatory sign-off.
 
 ::: note 2
-stereo depth uncertainty scales quadratically with distance requiring critical long-range dimensions to be verified with physical tape measures
+stereo depth error scales quadratically with range, requiring independent tape or laser verification for critical long-range clearances
 :::

@@ -2072,8 +2072,8 @@ draw(pose[0], pose[1]);
 })();
 
 const SC = (() => {
-const CAR_TOP_Y = -1050, CLEAR_CFG = {"ransac_threshold_mm":15,"min_reference_points":150,"min_reference_inlier_ratio":0.6,"max_reference_rms_mm":12,"max_reference_tilt_deg":10,"grid_rows":6,"grid_cols":8,"min_cell_valid_ratio":0.3,"cell_percentile":5,"surface_margin_mm":30,"min_known_ratio":0.5,"min_range_mm":200,"max_range_mm":12000}, IMG = {"w":640,"h":400,"f":268.5}, POSE = {"pitch":5,"yaw":0,"at":[0,0,0]};
-function sceneOf({ beamBottom = 700, glare = false } = {}) {
+const CAR_TOP_Y = -1050, CLEAR_CFG = {"ransac_threshold_mm":15,"min_reference_points":150,"min_reference_inlier_ratio":0.6,"max_reference_rms_mm":12,"max_reference_tilt_deg":10,"grid_rows":6,"grid_cols":8,"min_cell_valid_ratio":0.3,"min_cell_above_points":5,"cell_percentile":5,"surface_margin_mm":30,"min_known_ratio":0.5,"min_range_mm":200,"max_range_mm":12000}, TWO_CFG = {"average_frames":10,"min_valid_frames":5,"min_valid_ratio":0.7,"max_trailing_invalid":3,"edge_depth_spread_mm":60,"edge_depth_spread_ratio":0.05,"min_roi_valid_ratio":0.3,"point_z_std_max_mm":20,"point_z_std_max_ratio":0.02,"mad_min_frames":6,"mad_sigma_floor_mm":5,"mad_sigma_floor_ratio":0.25,"mad_outlier_sigma":4,"huber_delta":1.345}, IMG = {"w":640,"h":400,"f":268.5}, POSE = {"pitch":5,"yaw":0,"at":[0,0,0]};
+function sceneOf({ beamBottom = 700, glare = false, flying = false } = {}) {
   const Y = CAR_TOP_Y;
   const items = [
     { id: "wall", b: [-1700, 1700, -1700, 1600, 2300, 2400], layer: 0, tone: 0.42 },
@@ -2091,6 +2091,7 @@ function sceneOf({ beamBottom = 700, glare = false } = {}) {
   items.push({ id: "rail-top", b: [-1084, -1036, Y + 1080, Y + 1120, 380, 2070], layer: 2, tone: 0.7 });
   items.push({ id: "rail-knee", b: [-1080, -1040, Y + 520, Y + 550, 380, 2070], layer: 2, tone: 0.66 });
   for (const x of [-330, -280, -230]) items.push({ id: `rope${x}`, b: [x - 7, x + 7, Y + 120, 1600, 2110, 2124], layer: 2, tone: 0.85, thin: true });
+  items.flying = flying;
   return items;
 }
 function cameraOf({ pitch = POSE.pitch, yaw = POSE.yaw, at = POSE.at } = {}) {
@@ -2127,7 +2128,18 @@ function hitBox(o, d, b) {
   }
   return axis < 0 ? null : { t: t0, axis, sign };
 }
-function depthAt(scene, cam, u, v, { noise = true } = {}) {
+function median(vals) {
+  const s = Float64Array.from(vals).sort();
+  const n = s.length;
+  return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
+}
+function percentile(values, pct) {
+  const s = [...values].sort((a, b) => a - b);
+  const i = (pct / 100) * (s.length - 1);
+  const lo = Math.floor(i), hi = Math.ceil(i);
+  return s[lo] + (s[hi] - s[lo]) * (i - lo);
+}
+function depthAt(scene, cam, u, v, { noise = true, frameIdx = 0 } = {}) {
   const d = rayOf(cam, u, v);
   let best = null;
   for (const it of scene) {
@@ -2141,17 +2153,111 @@ function depthAt(scene, cam, u, v, { noise = true } = {}) {
   if (best.it.glare && best.axis === 1 && best.sign < 0) return { valid: false, reason: "glare", item: best.it.id };
   const zc = best.t * (d[0] * cam.fwd[0] + d[1] * cam.fwd[1] + d[2] * cam.fwd[2]);
   if (best.t < CLEAR_CFG.min_range_mm || best.t > CLEAR_CFG.max_range_mm) return { valid: false, reason: "range" };
-  const sigma = noise ? 1.2e-6 * zc * zc : 0; // stereo error grows with the square of depth
-  const t = best.t + sigma * hash(u, v) * best.t / zc;
-  return { valid: true, p: [cam.at[0] + d[0] * t, cam.at[1] + d[1] * t, cam.at[2] + d[2] * t], t, zc, item: best.it.id, n };
+  const sigma = noise ? 1.2e-6 * zc * zc : 0;
+  const jitter = sigma * hash(u + frameIdx * 17.3, v + frameIdx * 31.1);
+  const t = best.t + (jitter * best.t) / zc;
+  const zOut = zc + jitter;
+  return { valid: true, p: [cam.at[0] + d[0] * t, cam.at[1] + d[1] * t, cam.at[2] + d[2] * t], t, zc: zOut, item: best.it.id, n };
 }
-function twoPoint(scene, cam, a, b) {
-  const p = depthAt(scene, cam, a[0], a[1]);
-  const q = depthAt(scene, cam, b[0], b[1]);
-  if (!p.valid || !q.valid) return { ok: false, p, q };
-  const dx = q.p[0] - p.p[0], dy = q.p[1] - p.p[1], dz = q.p[2] - p.p[2];
+function roiDepthStats(scene, cam, u, v) {
+  const zs = [];
+  let total = 0;
+  for (let dv = -4; dv <= 4; dv += 2) for (let du = -4; du <= 4; du += 2) {
+    const pu = Math.max(0, Math.min(IMG.w - 1, u + du));
+    const pv = Math.max(0, Math.min(IMG.h - 1, v + dv));
+    total++;
+    const d = depthAt(scene, cam, pu, pv, { noise: false });
+    if (d.valid) zs.push(d.zc);
+  }
+  const valid_ratio = total ? zs.length / total : 0;
+  if (!zs.length) return { valid_ratio: 0, spread: null, median: null };
+  return { valid_ratio, spread: percentile(zs, 90) - percentile(zs, 10), median: median(zs) };
+}
+function robustZScale(zs, med) {
+  const diffs = zs.map((z) => Math.abs(z - med)).sort((a, b) => a - b);
+  const trimmed = diffs.length % 2 === 1 && diffs.length > 1 ? diffs.slice(1) : diffs;
+  const mad = median(trimmed);
+  const zStdLim = Math.max(TWO_CFG.point_z_std_max_mm, TWO_CFG.point_z_std_max_ratio * Math.abs(med));
+  const floor = Math.max(TWO_CFG.mad_sigma_floor_mm, TWO_CFG.mad_sigma_floor_ratio * zStdLim);
+  return Math.max(1.4826 * mad, floor);
+}
+function robustPoint(points) {
+  if (points.length < TWO_CFG.mad_min_frames) {
+    return [0, 1, 2].map((i) => points.reduce((s, p) => s + p[i], 0) / points.length);
+  }
+  const zs = points.map((p) => p[2]);
+  const medZ = median(zs);
+  const scale = robustZScale(zs, medZ);
+  let wSum = 0, sx = 0, sy = 0, sz = 0;
+  for (const [x, y, z] of points) {
+    const r = Math.abs(z - medZ) / scale;
+    const w = r <= TWO_CFG.huber_delta ? 1 : TWO_CFG.huber_delta / r;
+    wSum += w; sx += w * x; sy += w * y; sz += w * z;
+  }
+  return wSum > 0 ? [sx / wSum, sy / wSum, sz / wSum] : [0, 1, 2].map((i) => points.reduce((s, p) => s + p[i], 0) / points.length);
+}
+function twoPoint(scene, cam, a, b, { spike = false, windowSize = TWO_CFG.average_frames } = {}) {
+  const p0 = depthAt(scene, cam, a[0], a[1], { noise: false });
+  const q0 = depthAt(scene, cam, b[0], b[1], { noise: false });
+  const sp = roiDepthStats(scene, cam, a[0], a[1]);
+  const sq = roiDepthStats(scene, cam, b[0], b[1]);
+  const check = (pt, st) => {
+    if (!pt.valid) return pt;
+    if (st.valid_ratio < TWO_CFG.min_roi_valid_ratio) return { valid: false, reason: "sparse", spread: st.spread };
+    const lim = Math.max(TWO_CFG.edge_depth_spread_mm, TWO_CFG.edge_depth_spread_ratio * pt.zc);
+    if (st.spread != null && st.spread > lim) return { valid: false, reason: "edge", spread: st.spread, edgeLim: lim };
+    return { ...pt, spread: st.spread };
+  };
+  const cp = check(p0, sp), cq = check(q0, sq);
+  if (!cp.valid || !cq.valid) return { ok: false, p: cp, q: cq };
+
+  const frames = [];
+  const dA = rayOf(cam, a[0], a[1]), dB = rayOf(cam, b[0], b[1]);
+  for (let f = 0; f < windowSize; f++) {
+    const pf = depthAt(scene, cam, a[0], a[1], { frameIdx: f });
+    const qf = depthAt(scene, cam, b[0], b[1], { frameIdx: f });
+    let pPt = pf.p, qPt = qf.p;
+    if (spike && f === 2) {
+      // Stray stereo mismatch (+340 mm along P2 ray): caught by adaptive MAD gate.
+      const t2 = qf.t + 340;
+      qPt = [cam.at[0] + dB[0] * t2, cam.at[1] + dB[1] * t2, cam.at[2] + dB[2] * t2];
+    } else if (spike && f === 6) {
+      // Edge-of-threshold skew (+38 mm along P2 ray): survives MAD, downweighted by Huber delta=1.345.
+      const t2 = qf.t + 38;
+      qPt = [cam.at[0] + dB[0] * t2, cam.at[1] + dB[1] * t2, cam.at[2] + dB[2] * t2];
+    }
+    frames.push([pPt, qPt]);
+  }
+  const naiveMean = (idx) => [0, 1, 2].map((k) => frames.reduce((s, fr) => s + fr[idx][k], 0) / frames.length);
+  const np1 = naiveMean(0), np2 = naiveMean(1);
+  const naiveD = Math.hypot(np2[0] - np1[0], np2[1] - np1[1], np2[2] - np1[2]);
+
+  // Adaptive distance-scaled MAD filter (spatial_measurement.py:_stable_spatial_frames_with_mask)
+  const zSeries = [0, 1].map((i) => frames.map((fr) => fr[i][2]));
+  const meds = zSeries.map(median);
+  const limits = zSeries.map((zs, i) => {
+    const hard = 3 * Math.max(TWO_CFG.point_z_std_max_mm, TWO_CFG.point_z_std_max_ratio * Math.abs(meds[i]));
+    return frames.length >= TWO_CFG.mad_min_frames ? Math.min(hard, TWO_CFG.mad_outlier_sigma * robustZScale(zs, meds[i])) : hard;
+  });
+  const kept = frames.filter((fr) => [0, 1].every((i) => Math.abs(fr[i][2] - meds[i]) <= limits[i]));
+  const fp1 = robustPoint(kept.map((fr) => fr[0]));
+  const fp2 = robustPoint(kept.map((fr) => fr[1]));
+  const dx = fp2[0] - fp1[0], dy = fp2[1] - fp1[1], dz = fp2[2] - fp1[2];
   const D = Math.hypot(dx, dy, dz);
-  return { ok: true, p, q, D, dv: dy, dh: Math.hypot(dx, dz) };
+  const stdOf = (arr) => {
+    if (arr.length < 2) return 0;
+    const m = arr.reduce((s, v) => s + v, 0) / arr.length;
+    return Math.sqrt(arr.reduce((s, v) => s + (v - m) ** 2, 0) / (arr.length - 1));
+  };
+  const zStd = [0, 1].map((i) => stdOf(kept.map((fr) => fr[i][2])));
+  return {
+    ok: true,
+    p: { ...cp, p: fp1, zc: fp1[2] },
+    q: { ...cq, p: fp2, zc: fp2[2] },
+    D, dv: dy, dh: Math.hypot(dx, dz),
+    naiveD, keptCount: kept.length, totalCount: frames.length, droppedCount: frames.length - kept.length,
+    zStd, spreads: [cp.spread ?? 0, cq.spread ?? 0],
+  };
 }
 function mulberry(seed) {
   let a = seed >>> 0;
@@ -2181,13 +2287,7 @@ function ransacPlane(pts, thr, iters = 200, seed = 0) {
   if (!best) return null;
   const inl = pts.filter((p) => Math.abs(best.n[0] * p[0] + best.n[1] * p[1] + best.n[2] * p[2] - best.c) <= thr);
   const rms = Math.sqrt(inl.reduce((s, p) => s + (best.n[0] * p[0] + best.n[1] * p[1] + best.n[2] * p[2] - best.c) ** 2, 0) / inl.length);
-  return { n: best.n, c: best.c, inliers: inl.length, rms };
-}
-function percentile(values, pct) {
-  const s = [...values].sort((a, b) => a - b);
-  const i = (pct / 100) * (s.length - 1);
-  const lo = Math.floor(i), hi = Math.ceil(i);
-  return s[lo] + (s[hi] - s[lo]) * (i - lo);
+  return { n: best.n, c: best.c, inliers: inl.length, inlierPts: inl, rms };
 }
 function clearance(scene, cam, base, over, cfg = CLEAR_CFG, stride = 4) {
   const up = [0, 1, 0];
@@ -2208,26 +2308,70 @@ function clearance(scene, cam, base, over, cfg = CLEAR_CFG, stride = 4) {
   if (fit.rms > cfg.max_reference_rms_mm) return { ok: false, code: "base_rms", reason: `Reference fit RMS ${fit.rms.toFixed(0)} mm is too high`, reference };
   if (tilt > cfg.max_reference_tilt_deg) return { ok: false, code: "base_tilt", reason: `Reference plane tilts ${tilt.toFixed(1)}°`, reference };
 
+  // PR #49 IMU plane leveling: lock plane normal to gravity up and take median inlier elevation.
+  n = up.slice();
+  c = median(fit.inlierPts.map((p) => p[1]));
+
   const rows = cfg.grid_rows, cols = cfg.grid_cols;
-  const cells = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({ total: 0, valid: 0, d: [], at: [] })));
-  for (let v = over[1]; v < over[3]; v += stride) for (let u = over[0]; u < over[2]; u += stride) {
-    const r = Math.min(rows - 1, Math.floor(((v - over[1]) * rows) / (over[3] - over[1])));
-    const k = Math.min(cols - 1, Math.floor(((u - over[0]) * cols) / (over[2] - over[0])));
+  const us = [], vs = [];
+  for (let u = over[0]; u < over[2]; u += stride) us.push(u);
+  for (let v = over[1]; v < over[3]; v += stride) vs.push(v);
+  const gw = us.length, gh = vs.length;
+  const gridSample = new Array(gw * gh);
+  const rnd = mulberry(42);
+  let flyingInjected = 0;
+
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    const u = us[gx], v = vs[gy];
+    let d = depthAt(scene, cam, u, v);
+    if (scene.flying && d.valid && rnd() < 0.035) {
+      // Isolated flying pixel 700 mm closer than real beam (bogus low-clearance spike)
+      const ray = rayOf(cam, u, v);
+      const tBad = Math.max(cfg.min_range_mm + 50, d.t - 700);
+      const pBad = [cam.at[0] + ray[0] * tBad, cam.at[1] + ray[1] * tBad, cam.at[2] + ray[2] * tBad];
+      const zcBad = tBad * (ray[0] * cam.fwd[0] + ray[1] * cam.fwd[1] + ray[2] * cam.fwd[2]);
+      d = { valid: true, p: pBad, t: tBad, zc: zcBad, flying: true };
+      flyingInjected++;
+    }
+    gridSample[gy * gw + gx] = d;
+  }
+
+  // PR #49 3×3 spatial neighborhood support filter (min_neighbors = 2, tol = max(60 mm, 5% * Z))
+  const cells = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({ total: 0, valid: 0, rawAbove: 0, d: [], at: [] })));
+  let flyingFiltered = 0;
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    const r = Math.min(rows - 1, Math.floor(((vs[gy] - over[1]) * rows) / (over[3] - over[1])));
+    const k = Math.min(cols - 1, Math.floor(((us[gx] - over[0]) * cols) / (over[2] - over[0])));
     const cell = cells[r][k];
     cell.total++;
-    const d = depthAt(scene, cam, u, v);
+    const d = gridSample[gy * gw + gx];
     if (!d.valid) continue;
     cell.valid++;
-    const h = (n[0] * d.p[0] + n[1] * d.p[1] + n[2] * d.p[2] - c) / n[1];
-    if (h >= cfg.surface_margin_mm) { cell.d.push(h); cell.at.push(d.p); }
+    const h = d.p[1] - c;
+    if (h < cfg.surface_margin_mm) continue;
+    cell.rawAbove++;
+    const tol = Math.max(60, 0.05 * d.zc);
+    let agree = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const ny = gy + dy, nx = gx + dx;
+      if (ny < 0 || ny >= gh || nx < 0 || nx >= gw) continue;
+      const nb = gridSample[ny * gw + nx];
+      if (nb.valid && Math.abs(nb.zc - d.zc) <= tol) agree++;
+    }
+    if (agree >= 2) { cell.d.push(h); cell.at.push(d.p); }
+    else flyingFiltered++;
   }
+
   const values = [], states = [], locs = [];
+  const minAboveCfg = Math.max(1, cfg.min_cell_above_points || 5);
   for (let r = 0; r < rows; r++) {
     values.push([]); states.push([]); locs.push([]);
     for (let k = 0; k < cols; k++) {
       const cell = cells[r][k];
       if (!cell.total || cell.valid / cell.total < cfg.min_cell_valid_ratio) { values[r].push(null); states[r].push("unknown"); locs[r].push(null); continue; }
-      if (!cell.d.length) { values[r].push(null); states[r].push("excluded"); locs[r].push(null); continue; }
+      if (cell.rawAbove === 0) { values[r].push(null); states[r].push("excluded"); locs[r].push(null); continue; }
+      if (cell.d.length < Math.min(minAboveCfg, cell.total)) { values[r].push(null); states[r].push("unknown"); locs[r].push(null); continue; }
       const val = percentile(cell.d, cfg.cell_percentile);
       let pick = 0;
       cell.d.forEach((h, i) => { if (Math.abs(h - val) < Math.abs(cell.d[pick] - val)) pick = i; });
@@ -2235,7 +2379,7 @@ function clearance(scene, cam, base, over, cfg = CLEAR_CFG, stride = 4) {
     }
   }
   const flat = states.flat();
-  const measured = flat.filter((s) => s === "measured").length, unknown = flat.filter((s) => s === "unknown").length;
+  const measured = flat.filter((s) => s === "measured").length, unknown = flat.filter((s) => s === "unknown").length, excluded = flat.filter((s) => s === "excluded").length;
   const unknownRatio = measured + unknown ? unknown / (measured + unknown) : 0;
   if (measured + unknown === 0) return { ok: false, code: "over_none", reason: "Nothing above the reference plane in the upper box", reference };
   if (1 - unknownRatio < cfg.min_known_ratio) return { ok: false, code: "over_sparse", reason: "Too little valid depth above; unknown space is not clearance", reference, grid: { rows, cols, values, states } };
@@ -2243,18 +2387,23 @@ function clearance(scene, cam, base, over, cfg = CLEAR_CFG, stride = 4) {
   for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) if (states[r][k] === "measured" && (!low || values[r][k] < values[low[0]][low[1]])) low = [r, k];
   if (!low) return { ok: false, code: "over_none", reason: "Nothing above the reference plane in the upper box", reference };
   const warnings = [];
+  if (excluded) warnings.push(`${excluded} cell(s) below the ${cfg.surface_margin_mm} mm margin (excluded); verify flush protrusions with a straightedge`);
   if (unknown) {
     warnings.push(`Unknown area ${Math.round(unknownRatio * 100)}%: the lowest limit may lie in an unmeasured part; check on site`);
     const near = [-1, 0, 1].some((dr) => [-1, 0, 1].some((dc) => (dr || dc) && states[low[0] + dr]?.[low[1] + dc] === "unknown"));
     if (near) warnings.push("The lowest cell borders unmeasured cells; the true minimum may be smaller");
   }
-  return { ok: true, min: values[low[0]][low[1]], lowest: low, at: locs[low[0]][low[1]], grid: { rows, cols, values, states, locs }, reference, unknownRatio, plane: { n, c }, warnings };
+  return {
+    ok: true, min: values[low[0]][low[1]], lowest: low, at: locs[low[0]][low[1]],
+    grid: { rows, cols, values, states, locs }, reference, unknownRatio, plane: { n, c },
+    warnings, flyingInjected, flyingFiltered, imuLeveled: true,
+  };
 }
 const hash = (u, v) => {
   const s = Math.sin(u * 127.1 + v * 311.7) * 43758.5453;
   return (s - Math.floor(s)) * 2 - 1;
 };
-return { CAR_TOP_Y, CLEAR_CFG, IMG, POSE, sceneOf, cameraOf, project, rayOf, depthAt, twoPoint, clearance, hash };
+return { CAR_TOP_Y, CLEAR_CFG, TWO_CFG, IMG, POSE, sceneOf, cameraOf, project, rayOf, depthAt, roiDepthStats, robustZScale, robustPoint, twoPoint, clearance, hash };
 })();
 
 
@@ -2262,7 +2411,6 @@ return { CAR_TOP_Y, CLEAR_CFG, IMG, POSE, sceneOf, cameraOf, project, rayOf, dep
 const CAM = SC.cameraOf();
 const W = SC.IMG.w, H = SC.IMG.h;
 const CLIP_X = 1250, CLIP_Y = 1250;
-// isometric view of the shaft: from behind the camera, up and to the right
 const AZ = 34 * Math.PI / 180, EL = 30 * Math.PI / 180;
 const VW = [Math.sin(AZ) * Math.cos(EL), Math.sin(EL), -Math.cos(AZ) * Math.cos(EL)];
 const VR = (() => { const r = [-VW[2], 0, VW[0]]; const n = Math.hypot(...r); return r.map((v) => v / n); })();
@@ -2289,7 +2437,6 @@ function isoScene(scene) {
   const key = ({ it, b }) => (it.layer < 2 ? -1e9 + it.layer * 1e6 : 0) + dot([(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[4] + b[5]) / 2], VW);
   list.sort((a, b) => key(a) - key(b));
   let out = "";
-  // floor grid under the car top for scale: 500 mm squares on the car-top surface
   for (const { it, b } of list) {
     for (const f of FACES) {
       const n = f[4];
@@ -2308,7 +2455,6 @@ function isoScene(scene) {
   return out;
 }
 function isoCamera() {
-  // camera body and a short view volume toward the image corners
   const c = CAM.at;
   const corners = [[0, 0], [W, 0], [W, H], [0, H]].map(([u, v]) => { const d = SC.rayOf(CAM, u, v); return [c[0] + d[0] * 520, c[1] + d[1] * 520, c[2] + d[2] * 520]; });
   let s = '<path class="fr" d="' + corners.map((p) => pathOf([I(c), I(p)], false)).join("") + pathOf(corners.map(I)) + '"/>';
@@ -2316,8 +2462,7 @@ function isoCamera() {
   for (const f of FACES) { if (dot(f[4], VW) <= 0) continue; s += '<path class="face ' + (f[4][1] > 0 ? "f0" : f[4][0] ? "f2" : "f1") + '" d="' + pathOf(f.slice(0, 4).map((q) => I(corner(body, q)))) + '"/>'; }
   return s;
 }
-// live view: IR-lit mono frame, faces shaded by facing and range, speckle where depth is valid
-const SPECK = (() => { const out = []; let s = 3; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 1400; i++) out.push([r() * W, r() * H]); return out; })();
+// live view: IR-flood-lit mono frame shaded by facing and range
 function camScene(scene) {
   const faces = [];
   for (const it of scene) {
@@ -2329,17 +2474,13 @@ function camScene(scene) {
       if (dot(n, toCam) <= 0) continue;
       const dist = Math.hypot(...toCam);
       const lam = Math.abs(dot(n, toCam)) / dist;
-      const g = Math.round(255 * Math.min(1, (0.18 + 0.7 * lam) * it.tone * Math.min(1, 1900 / dist)));
+      const g = Math.round(255 * Math.min(1, (0.22 + 0.72 * lam) * it.tone * Math.min(1, 2050 / dist)));
       const glare = it.glare && n[1] < 0;
       faces.push({ layer: it.layer < 2 ? it.layer : 2, dist, d: pathOf(pts3.map((p) => SC.project(CAM, p))), fill: glare ? "rgb(250,250,250)" : "rgb(" + g + "," + g + "," + g + ")" });
     }
   }
   faces.sort((a, b) => a.layer - b.layer || b.dist - a.dist);
-  let out = '<rect width="' + W + '" height="' + H + '" fill="#0c0c0e"/>' + faces.map((f) => '<path d="' + f.d + '" fill="' + f.fill + '"/>').join("");
-  let dots = "";
-  for (const [u, v] of SPECK) { const d = SC.depthAt(scene, CAM, u, v, { noise: false }); if (d.valid) dots += "M" + f2(u) + " " + f2(v) + "h1.4"; }
-  out += '<path d="' + dots + '" stroke="#fff" stroke-opacity=".55" stroke-width="1.4" stroke-linecap="round"/>';
-  return out;
+  return '<rect width="' + W + '" height="' + H + '" fill="#0c0c0e"/>' + faces.map((f) => '<path d="' + f.d + '" fill="' + f.fill + '"/>').join("");
 }
 const fmt = (v) => Math.round(v).toLocaleString("en-US");
 const signed = (v) => (v >= 0 ? "+" : "−") + fmt(Math.abs(v));
@@ -2353,11 +2494,10 @@ if (two) {
   const camBg = camScene(scene);
   const isoBg = isoScene(scene) + isoCamera();
   const pts = [SC.project(CAM, [-90, -530, 2272]).slice(0, 2).map(Math.round), SC.project(CAM, [90, 610, 2272]).slice(0, 2).map(Math.round)];
-  let sel = 0;
+  let sel = 0, spike = false;
   const camSvg = $("cam"), stage = $("stage");
   const draw = () => {
-    const r = SC.twoPoint(scene, CAM, pts[0], pts[1]);
-    // live view overlay: line, endpoints, 4× loupe on the selected point
+    const r = SC.twoPoint(scene, CAM, pts[0], pts[1], { spike });
     const [a, b] = pts;
     let ov = '<line class="dline" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>';
     pts.forEach((p, i) => { ov += '<g class="ep' + (i === sel ? " sel" : "") + '"><circle class="k" cx="' + p[0] + '" cy="' + p[1] + '" r="9"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="9"/><text x="' + (p[0] + 13) + '" y="' + (p[1] - 10) + '">P' + (i + 1) + "</text></g>"; });
@@ -2366,18 +2506,17 @@ if (two) {
       '<path d="M' + (lx + L / 2 - 14) + " " + (10 + L / 2) + "h28M" + (lx + L / 2) + " " + (10 + L / 2 - 14) + 'v28" stroke="#ffd60a" stroke-width="2"/></g><rect class="frame" x="' + lx + '" y="10" width="' + L + '" height="' + L + '"/></g>';
     camSvg.innerHTML = camBg + ov;
     $("pos").textContent = "P" + (sel + 1) + " (" + s[0] + ", " + s[1] + ") px";
-    // readings
     const st = $("state");
-    const bad = (p) => !p.valid ? (p.reason === "thin" ? "no depth on a thin rope" : p.reason === "range" ? "outside 0.2–12 m" : "no depth") : "";
+    const bad = (p) => !p.valid ? (p.reason === "thin" ? "no depth on a thin rope" : p.reason === "edge" ? "straddles an object edge (spread " + Math.round(p.spread) + " mm)" : p.reason === "sparse" ? "sparse ROI depth (<30%)" : p.reason === "range" ? "outside 0.2–12 m" : "no depth") : "";
     if (r.ok) {
       st.textContent = "Ready"; st.className = "eyebrow ok";
-      $("reading").innerHTML = '<div><div class="pl">3D distance</div><div class="pv">' + fmt(r.D) + '<small>mm</small></div><div class="ps">camera frame, fused stereo depth</div></div><dl><dt>Height difference</dt><dd>' + signed(r.dv) + " mm</dd><dt>Horizontal</dt><dd>" + fmt(r.dh) + " mm</dd><dt>P1 depth</dt><dd>" + fmt(r.p.zc) + " mm</dd><dt>P2 depth</dt><dd>" + fmt(r.q.zc) + " mm</dd></dl>";
+      const diff = r.naiveD - r.D;
+      $("reading").innerHTML = '<div><div class="pl">3D distance</div><div class="pv">' + fmt(r.D) + '<small>mm</small></div><div class="ps">Huber-fused 3D · ' + r.keptCount + "/" + r.totalCount + " frames" + (r.droppedCount ? " (" + r.droppedCount + " MAD drop)" : "") + '</div></div><dl><dt>Height difference</dt><dd>' + signed(r.dv) + " mm</dd><dt>Horizontal</dt><dd>" + fmt(r.dh) + " mm</dd><dt>P1 / P2 depth</dt><dd>" + fmt(r.p.zc) + " / " + fmt(r.q.zc) + " mm</dd><dt>Z σ (P1 / P2)</dt><dd>" + r.zStd[0].toFixed(1) + " / " + r.zStd[1].toFixed(1) + " mm</dd>" + (spike ? "<dt>Naive mean bias</dt><dd>" + (diff >= 0 ? "+" : "−") + Math.abs(diff).toFixed(1) + " mm</dd>" : "") + "</dl>";
     } else {
-      st.textContent = "Waiting for depth"; st.className = "eyebrow bad";
+      st.textContent = "Rejected"; st.className = "eyebrow bad";
       $("reading").innerHTML = '<div><div class="pl">3D distance</div><div class="pv">—</div></div><ul class="warn">' + [r.p, r.q].map((p, i) => bad(p) ? '<li class="bad">P' + (i + 1) + ": " + bad(p) + "</li>" : "").join("") + "</ul>";
     }
-    $("hint").textContent = r.ok ? "Drag an endpoint or nudge it; confirm to freeze the reading" : "Move the point onto a textured surface with depth";
-    // shaft view
+    $("hint").textContent = r.ok ? "Drag an endpoint or nudge it; confirm to freeze the reading" : "Move the point onto a flat textured surface away from depth edges";
     let iso = isoBg;
     if (r.ok) {
       const A = r.p.p, B = r.q.p, K = [A[0], B[1], A[2]];
@@ -2386,10 +2525,9 @@ if (two) {
       iso += '<path class="seg" d="' + pathOf([I(A), I(B)], false) + '"/>';
       for (const p of [A, B]) { const q = I(p); iso += '<circle class="pt" cx="' + f2(q[0]) + '" cy="' + f2(q[1]) + '" r="3"/>'; }
     } else {
-      for (const [i, p] of [r.p, r.q].entries()) if (p.valid) { const q = I(p.p); iso += '<path class="ray" d="' + pathOf([I(CAM.at), q], false) + '"/><circle class="pt" cx="' + f2(q[0]) + '" cy="' + f2(q[1]) + '" r="3"/>'; }
+      for (const p of [r.p, r.q]) if (p.valid) { const q = I(p.p); iso += '<path class="ray" d="' + pathOf([I(CAM.at), q], false) + '"/><circle class="pt" cx="' + f2(q[0]) + '" cy="' + f2(q[1]) + '" r="3"/>'; }
     }
     $("iso").innerHTML = iso;
-    // along gravity: right triangle, hypotenuse D
     const ch = $("chart");
     if (r.ok) {
       const k = Math.min(190 / Math.max(Math.abs(r.dv), 1), 200 / Math.max(r.dh, 1));
@@ -2398,10 +2536,9 @@ if (two) {
       ch.innerHTML = '<path class="tri" d="M' + f2(x0) + " " + f2(y0) + "L" + f2(x1) + " " + f2(y0) + "L" + f2(x1) + " " + f2(y1) + 'Z"/><path class="hyp" d="M' + f2(x0) + " " + f2(y0) + "L" + f2(x1) + " " + f2(y1) + '"/>' +
         '<text x="' + f2((x0 + x1) / 2) + '" y="' + f2(y0 + (r.dv >= 0 ? 20 : -9)) + '" text-anchor="middle">horizontal ' + fmt(r.dh) + ' mm</text><text x="' + f2(x1 + 10) + '" y="' + f2((y0 + y1) / 2 + 5) + '">' + (r.dv >= 0 ? "up " : "down ") + fmt(Math.abs(r.dv)) + ' mm</text>' +
         '<text class="val" x="' + f2((x0 + x1) / 2 - 10) + '" y="' + f2((y0 + y1) / 2 + 5) + '" text-anchor="end">D ' + fmt(r.D) + " mm</text>";
-    } else ch.innerHTML = '<text x="200" y="135" text-anchor="middle">waiting for depth at both points</text>';
-    // side rail
+    } else ch.innerHTML = '<text x="200" y="135" text-anchor="middle">waiting for valid depth at both points</text>';
     $("side").innerHTML = [r.p, r.q].map((p, i) => "<dt>P" + (i + 1) + "</dt><dd>" + (p.valid ? p.p.map((v) => Math.round(v)).join(", ") : bad(p)) + "</dd>").join("") +
-      (r.ok ? "<dt>Noise at P2</dt><dd>±" + (1.2e-6 * r.q.zc * r.q.zc).toFixed(1) + " mm</dd>" : "");
+      (r.ok ? "<dt>Kept</dt><dd>" + r.keptCount + "/" + r.totalCount + " frames</dd><dt>Noise at P2</dt><dd>±" + (1.2e-6 * r.q.zc * r.q.zc).toFixed(1) + " mm</dd>" : "");
   };
   let queued = false;
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
@@ -2431,6 +2568,7 @@ if (two) {
   });
   two.querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => { sel = +b.dataset.p; two.querySelectorAll("[data-p]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); schedule(); }));
   two.querySelectorAll("[data-d]").forEach((b) => b.addEventListener("click", (ev) => { const [dx, dy] = b.dataset.d.split(",").map(Number); nudge(dx, dy, ev.shiftKey ? 5 : 1); }));
+  $("spike").addEventListener("change", (ev) => { spike = ev.target.checked; schedule(); });
   draw();
 }
 
@@ -2440,17 +2578,16 @@ if (clr) {
   const $ = local(clr);
   const BASE0 = [110, 366, 530, 398], OVER0 = [40, 34, 600, 96], WALL = [370, 200, 470, 260];
   const boxes = { base: BASE0.slice(), over: OVER0.slice() };
-  let sel = "over", beam = 1750, glare = false, scene = null, camBg = "", isoBg = "";
+  let sel = "over", beam = 1750, glare = false, flying = false, scene = null, camBg = "", isoBg = "";
   const camSvg = $("cam"), stage = $("stage");
   const rebuild = () => {
-    scene = SC.sceneOf({ beamBottom: SC.CAR_TOP_Y + beam, glare });
+    scene = SC.sceneOf({ beamBottom: SC.CAR_TOP_Y + beam, glare, flying });
     camBg = camScene(scene);
     isoBg = isoScene(scene) + isoCamera();
   };
   const ramp = (t) => "color-mix(in srgb,#e5484d " + Math.round((1 - t) * 100) + "%,#30a46c)";
   const draw = () => {
     const r = SC.clearance(scene, CAM, boxes.base, boxes.over);
-    // live view: boxes with their tags
     let ov = "";
     for (const [k, cls, label] of [["base", "base", "Reference"], ["over", "over", "Upper region"]]) {
       const b = boxes[k];
@@ -2459,26 +2596,23 @@ if (clr) {
     }
     if (r.ok) { const p = SC.project(CAM, r.at); ov += '<path d="M' + f2(p[0] - 12) + " " + f2(p[1]) + "h24M" + f2(p[0]) + " " + f2(p[1] - 12) + 'v24" stroke="#fff" stroke-width="2.5"/>'; }
     camSvg.innerHTML = camBg + ov;
-    // readings
     const st = $("state");
     const g = r.grid;
-    const vals = g ? g.values.flat().filter((v) => v != null) : [];
-    const lo = 800, hi = 2400; // fixed colour scale in mm, the same as the profile axis
+    const lo = 800, hi = 2400;
     const gridHtml = g ? '<div class="grid" style="grid-template-columns:repeat(' + g.cols + ',1fr)">' + g.states.map((row, i) => row.map((s, j) => {
       const low = r.ok && r.lowest[0] === i && r.lowest[1] === j;
       if (s === "measured") { const t = Math.max(0, Math.min(1, (g.values[i][j] - lo) / (hi - lo))); return '<i class="m' + (low ? " low" : "") + '" style="--t:' + t.toFixed(3) + '" title="' + Math.round(g.values[i][j]) + ' mm"></i>'; }
-      return '<i class="' + (s === "unknown" ? "u" : "x") + '" title="' + (s === "unknown" ? "unknown, no valid depth" : "below the margin, excluded") + '"></i>';
+      return '<i class="' + (s === "unknown" ? "u" : "x") + '" title="' + (s === "unknown" ? "unknown, no valid depth or <5 supported pts" : "below the 30 mm margin, excluded") + '"></i>';
     }).join("")).join("") + '</div><div class="legend"><span><i style="background:#e5484d"></i>0.8 m</span><span><i style="background:#30a46c"></i>2.4 m</span><span><i style="background:repeating-linear-gradient(45deg,#999 0 2px,transparent 2px 4px)"></i>unknown</span><span><i style="box-shadow:inset 0 0 0 2px currentColor"></i>lowest</span></div>' : "";
     if (r.ok) {
       st.textContent = "Ready"; st.className = "eyebrow ok";
-      $("reading").innerHTML = '<div><div class="pl">Minimum clearance</div><div class="pv">' + fmt(r.min) + '<small>mm</small></div><div class="ps">cell r' + (r.lowest[0] + 1) + " c" + (r.lowest[1] + 1) + ", along gravity to the reference plane</div></div>" + gridHtml +
+      $("reading").innerHTML = '<div><div class="pl">Minimum clearance</div><div class="pv">' + fmt(r.min) + '<small>mm</small></div><div class="ps">cell r' + (r.lowest[0] + 1) + " c" + (r.lowest[1] + 1) + ", IMU-leveled reference plane</div></div>" + gridHtml +
         (r.warnings.length ? '<ul class="warn">' + r.warnings.map((w) => "<li>" + w + "</li>").join("") + "</ul>" : "");
     } else {
       st.textContent = "Rejected"; st.className = "eyebrow bad";
       $("reading").innerHTML = '<div><div class="pl">Minimum clearance</div><div class="pv">—</div></div><ul class="warn"><li class="bad">' + r.reason + "</li></ul>" + gridHtml;
     }
     $("hint").textContent = r.ok ? "Confirm the reading, then mark the limiting obstruction and save" : r.code.startsWith("base") ? "Box only the flat car top" : "Box the shaft top, beams or other structure above";
-    // shaft view: reference patch through the corner rays, drops from the plane to each cell's lowest point
     let iso = isoBg;
     const b = boxes.base;
     const patch = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([u, v]) => SC.depthAt(scene, CAM, u, v, { noise: false }));
@@ -2487,14 +2621,13 @@ if (clr) {
       for (let i = 0; i < g.rows; i++) for (let j = 0; j < g.cols; j++) {
         const p = g.locs?.[i]?.[j];
         if (!p) continue;
-        const foot = [p[0], (r.plane.c - r.plane.n[0] * p[0] - r.plane.n[2] * p[2]) / r.plane.n[1], p[2]];
+        const foot = [p[0], r.plane.c, p[2]];
         const t = Math.max(0, Math.min(1, (g.values[i][j] - lo) / (hi - lo)));
         iso += '<path class="drop" style="stroke:' + ramp(t) + '" d="' + pathOf([I(foot), I(p)], false) + '"/>';
       }
-      if (r.ok) { const q = I(r.at), f = I([r.at[0], SC.CAR_TOP_Y, r.at[2]]); iso += '<path class="seg" d="' + pathOf([f, q], false) + '"/><circle class="low" cx="' + f2(q[0]) + '" cy="' + f2(q[1]) + '" r="3"/><circle class="low" cx="' + f2(f[0]) + '" cy="' + f2(f[1]) + '" r="2"/>'; }
+      if (r.ok) { const q = I(r.at), f = I([r.at[0], r.plane.c, r.at[2]]); iso += '<path class="seg" d="' + pathOf([f, q], false) + '"/><circle class="low" cx="' + f2(q[0]) + '" cy="' + f2(q[1]) + '" r="3"/><circle class="low" cx="' + f2(f[0]) + '" cy="' + f2(f[1]) + '" r="2"/>'; }
     }
     $("iso").innerHTML = iso;
-    // clearance profile: lowest value per grid column across the width, unknown columns hatched
     const ch = $("chart");
     let s = '<defs><pattern id="spx-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v5" stroke="var(--faint)" stroke-width="1.6"/></pattern></defs>';
     const X0 = 54, X1 = 392, Y0 = 236, top = 2400, ky = (Y0 - 12) / top;
@@ -2521,11 +2654,11 @@ if (clr) {
     }
     s += '<path class="base" d="M' + X0 + " " + Y0 + "H" + X1 + '"/>';
     ch.innerHTML = s;
-    // side rail
     const flat = g ? g.states.flat() : [];
     const cnt = (k) => flat.filter((x) => x === k).length;
     const ref = r.reference;
     $("side").innerHTML = (g ? "<dt>Measured</dt><dd>" + cnt("measured") + "</dd><dt>Unknown</dt><dd" + (cnt("unknown") ? ' class="bad"' : "") + ">" + cnt("unknown") + "</dd><dt>Excluded</dt><dd>" + cnt("excluded") + "</dd>" : "") +
+      (r.flyingFiltered ? "<dt>3×3 culled</dt><dd>" + r.flyingFiltered + " px</dd>" : "") +
       (ref ? "<dt>Plane inliers</dt><dd" + (ref.ratio < SC.CLEAR_CFG.min_reference_inlier_ratio ? ' class="bad"' : "") + ">" + Math.round(ref.ratio * 100) + "%</dd><dt>Plane RMS</dt><dd>" + ref.rms.toFixed(1) + " mm</dd><dt>Plane tilt</dt><dd" + (ref.tilt > SC.CLEAR_CFG.max_reference_tilt_deg ? ' class="bad"' : "") + ">" + ref.tilt.toFixed(1) + "°</dd>" : "");
   };
   let queued = false;
@@ -2562,9 +2695,198 @@ if (clr) {
   const beamIn = $("beam"), beamOut = $("beam-v");
   beamIn.addEventListener("input", () => { beam = +beamIn.value; beamOut.textContent = fmt(beam) + " mm"; rebuild(); schedule(); });
   $("glare").addEventListener("change", (ev) => { glare = ev.target.checked; rebuild(); schedule(); });
+  $("flying").addEventListener("change", (ev) => { flying = ev.target.checked; rebuild(); schedule(); });
   $("wall").addEventListener("change", (ev) => { boxes.base = (ev.target.checked ? WALL : BASE0).slice(); sel = "base"; schedule(); });
   beamOut.textContent = fmt(beam) + " mm";
   rebuild();
   draw();
+}
+}
+
+
+const SHF = (() => {
+const WALL_ORDER = ["rear","left","door","right"];
+const WALL_DEV_REF_MM = 25;
+const DEFAULT_STATIONS = [{"id":"S1","height_m":2,"rotation":0,"walls":{"rear":910,"left":1095,"door":905,"right":1100},"protrusions":[]},{"id":"S2","height_m":8,"rotation":0,"walls":{"rear":900,"left":1082,"door":916,"right":1110},"protrusions":[]},{"id":"S3","height_m":14,"rotation":0,"walls":{"rear":886,"left":1066,"door":928,"right":1118},"protrusions":[{"wall":"left","mm":68,"note":"ring beam"}]},{"id":"S4","height_m":20,"rotation":0,"walls":{"rear":894,"left":1078,"door":920,"right":1106},"protrusions":[]}];
+const HEIGHT_FIX_CFG = {"max_age_s":300,"laser_drift_tol_m":0.01,"floor_max_range_m":5};
+function rotateWalls(walls, rot = 0) {
+  const r = ((rot % 4) + 4) % 4;
+  const out = {};
+  for (let i = 0; i < 4; i++) {
+    const src = WALL_ORDER[i];
+    const dst = WALL_ORDER[(i + r) % 4];
+    out[dst] = walls[src];
+  }
+  return out;
+}
+function sectionMetrics(station) {
+  const w = rotateWalls(station.walls, station.rotation || 0);
+  const width_mm = w.left + w.right;
+  const depth_mm = w.rear + w.door;
+  const diag_mm = Math.hypot(width_mm, depth_mm);
+  const protrusions = (station.protrusions || []).map((p) => {
+    const i = WALL_ORDER.indexOf(p.wall);
+    const dst = i >= 0 ? WALL_ORDER[(i + (((station.rotation || 0) % 4) + 4)) % 4] : p.wall;
+    return { ...p, wall: dst };
+  });
+  return { walls: w, width_mm, depth_mm, diag_mm, protrusions };
+}
+function summarizeShaft(stations) {
+  const sorted = [...stations].sort((a, b) => a.height_m - b.height_m);
+  const parsed = sorted.map((s) => ({ ...s, sec: sectionMetrics(s) }));
+  const env = {
+    rear: Math.min(...parsed.map((p) => p.sec.walls.rear)),
+    left: Math.min(...parsed.map((p) => p.sec.walls.left)),
+    door: Math.min(...parsed.map((p) => p.sec.walls.door)),
+    right: Math.min(...parsed.map((p) => p.sec.walls.right)),
+  };
+  const base = parsed[0].sec.walls;
+  const deviations = {};
+  for (const w of WALL_ORDER) {
+    deviations[w] = parsed.map((p) => ({ id: p.id, height_m: p.height_m, dev_mm: p.sec.walls[w] - base[w] }));
+  }
+  return {
+    stations: parsed,
+    envelope: { ...env, width_mm: env.left + env.right, depth_mm: env.rear + env.door },
+    deviations,
+  };
+}
+function heightFixValidity(fix, { age_s = 12, laser_drift_m = 0, cart_b_moved = false } = {}) {
+  if (!fix) return { valid: false, reason: "No height fix; measure Cart B height before starting a sweep" };
+  if (cart_b_moved) return { valid: false, reason: "Cart B moved vertically (generation CAS invalidated fix)" };
+  if (age_s > HEIGHT_FIX_CFG.max_age_s) return { valid: false, reason: `Fix expired (${age_s} s > ${HEIGHT_FIX_CFG.max_age_s} s)` };
+  if (fix.source === "marker" && Math.abs(laser_drift_m) > HEIGHT_FIX_CFG.laser_drift_tol_m) {
+    return { valid: false, reason: `Cart A laser drifted ${(laser_drift_m * 1000).toFixed(0)} mm (> 10 mm)` };
+  }
+  return { valid: true, reason: "" };
+}
+return { WALL_ORDER, WALL_DEV_REF_MM, DEFAULT_STATIONS, HEIGHT_FIX_CFG, rotateWalls, sectionMetrics, summarizeShaft, heightFixValidity };
+})();
+
+
+{
+const root = document.querySelector("#sp-shaft");
+if (root) {
+  const $ = (s) => root.querySelector(s);
+  const stations = SHF.DEFAULT_STATIONS.map((s) => ({ ...s, walls: { ...s.walls }, protrusions: s.protrusions.map((p) => ({ ...p })) }));
+  let selIdx = 2; // start on S3 to highlight protrusion + wall deviation
+  let fixSource = "marker";
+  let fault = "ok";
+  const FIX_META = {
+    marker: { source: "marker", label: "Cart A ArUco ID 7", formula: "H_laser + laser_to_marker + Δz_pivot = 14.00 m" },
+    pit: { source: "pit", label: "Pit floor (≤ 5 m)", formula: "pit_floor_elevation + Δz_pivot = 2.00 m" },
+    top: { source: "top", label: "Shaft top slab (≤ 5 m)", formula: "top_elevation − Δz_top = 20.00 m" },
+  };
+  const render = () => {
+    const sum = SHF.summarizeShaft(stations);
+    const cur = sum.stations[selIdx];
+    const sec = cur.sec;
+    const env = sum.envelope;
+    // Tabs
+    $("#shf-tabs").innerHTML = sum.stations.map((s, i) =>
+      '<button type="button" role="tab" data-idx="' + i + '" aria-selected="' + (i === selIdx) + '">' + s.id + "<span>" + s.height_m.toFixed(1) + " m</span></button>"
+    ).join("");
+    $("#shf-rot-lbl").textContent = "Wall rotation: " + ((cur.rotation || 0) * 90) + "° CCW";
+    // Plan SVG: pivot at center (180, 160), scale 0.095 px/mm
+    const cx = 180, cy = 160, k = 0.092;
+    const w = sec.walls;
+    const xL = cx - w.left * k, xR = cx + w.right * k, yT = cy - w.rear * k, yB = cy + w.door * k;
+    const eL = cx - env.left * k, eR = cx + env.right * k, eT = cy - env.rear * k, eB = cy + env.door * k;
+    let plan = '<rect x="' + xL.toFixed(1) + '" y="' + yT.toFixed(1) + '" width="' + (xR - xL).toFixed(1) + '" height="' + (yB - yT).toFixed(1) + '" fill="var(--well)" stroke="var(--ink)" stroke-width="1.8"/>';
+    // Diagonals
+    plan += '<path d="M' + xL.toFixed(1) + " " + yT.toFixed(1) + "L" + xR.toFixed(1) + " " + yB.toFixed(1) + "M" + xR.toFixed(1) + " " + yT.toFixed(1) + "L" + xL.toFixed(1) + " " + yB.toFixed(1) + '" stroke="var(--faint)" stroke-width=".9" stroke-dasharray="3 3"/>';
+    // Envelope inscribed rectangle
+    plan += '<rect x="' + eL.toFixed(1) + '" y="' + eT.toFixed(1) + '" width="' + (eR - eL).toFixed(1) + '" height="' + (eB - eT).toFixed(1) + '" fill="color-mix(in srgb,var(--sp-blue) 12%,transparent)" stroke="var(--sp-blue)" stroke-width="1.5" stroke-dasharray="5 3"/>';
+    // Gimbal pivot crosshair
+    plan += '<circle cx="' + cx + '" cy="' + cy + '" r="4" fill="var(--sp-blue)"/><path d="M' + (cx - 10) + " " + cy + "h20M" + cx + " " + (cy - 10) + 'v20" stroke="var(--sp-blue)" stroke-width="1"/>';
+    // Protrusions
+    for (const pr of sec.protrusions) {
+      const px = pr.wall === "left" ? xL : pr.wall === "right" ? xR - pr.mm * k : cx - 18;
+      const py = pr.wall === "rear" ? yT : pr.wall === "door" ? yB - pr.mm * k : cy - 18;
+      const pw = pr.wall === "left" || pr.wall === "right" ? Math.max(8, pr.mm * k) : 36;
+      const ph = pr.wall === "rear" || pr.wall === "door" ? Math.max(8, pr.mm * k) : 36;
+      plan += '<rect x="' + px.toFixed(1) + '" y="' + py.toFixed(1) + '" width="' + pw.toFixed(1) + '" height="' + ph.toFixed(1) + '" fill="#c0392b" fill-opacity=".85"/>';
+      const lx = pr.wall === "left" ? px + pw + 5 : pr.wall === "right" ? px - 5 : cx;
+      const ly = pr.wall === "door" ? py - 5 : pr.wall === "rear" ? py + ph + 13 : py + 13;
+      const anc = pr.wall === "left" ? "start" : pr.wall === "right" ? "end" : "middle";
+      plan += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anc + '" font-family="var(--mono)" font-size="10.5" fill="#c0392b">+' + pr.mm + ' mm</text>';
+    }
+    // Wall labels
+    plan += '<g font-family="var(--mono)" font-size="11" fill="var(--text-2)" text-anchor="middle">' +
+      '<text x="' + cx + '" y="' + (yT - 10) + '">REAR ' + w.rear + ' mm</text>' +
+      '<text x="' + cx + '" y="' + (yB + 17) + '">DOOR ' + w.door + ' mm</text>' +
+      '<text x="' + (xL - 8) + '" y="' + (cy + 4) + '" text-anchor="end">L ' + w.left + '</text>' +
+      '<text x="' + (xR + 8) + '" y="' + (cy + 4) + '" text-anchor="start">R ' + w.right + '</text></g>';
+    $("#shf-plan").innerHTML = plan;
+
+    // Deviation SVG: heights along X, deviation -40..+40 mm along Y
+    const L = 44, R = 342, T = 16, B = 158, midY = (T + B) / 2, ky = (B - T) / 80;
+    const X = (i) => L + (i / (sum.stations.length - 1)) * (R - L);
+    const Y = (mm) => midY - Math.max(-38, Math.min(38, mm)) * ky;
+    let dev = '<rect x="' + L + '" y="' + Y(25).toFixed(1) + '" width="' + (R - L) + '" height="' + (Y(-25) - Y(25)).toFixed(1) + '" fill="color-mix(in srgb,var(--accent) 8%,transparent)"/>';
+    dev += '<path d="M' + L + " " + Y(25).toFixed(1) + "H" + R + "M" + L + " " + Y(-25).toFixed(1) + "H" + R + '" stroke="var(--faint)" stroke-dasharray="4 3" stroke-width="1"/>';
+    dev += '<path d="M' + L + " " + midY.toFixed(1) + "H" + R + '" stroke="var(--rule)" stroke-width="1"/>';
+    const colors = { rear: "var(--ink)", left: "#c0392b", door: "var(--sp-blue)", right: "var(--accent)" };
+    for (const wl of SHF.WALL_ORDER) {
+      const pts = sum.deviations[wl];
+      const dStr = pts.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(p.dev_mm).toFixed(1)).join("");
+      dev += '<path d="' + dStr + '" fill="none" stroke="' + colors[wl] + '" stroke-width="1.8"/>';
+      pts.forEach((p, i) => {
+        const over = Math.abs(p.dev_mm) > SHF.WALL_DEV_REF_MM;
+        dev += '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p.dev_mm).toFixed(1) + '" r="' + (i === selIdx ? 4.2 : 2.8) + '" fill="' + (over ? "#c0392b" : colors[wl]) + '"/>';
+      });
+    }
+    dev += '<g font-family="var(--mono)" font-size="10" fill="var(--muted)">' +
+      '<text x="' + (L - 6) + '" y="' + (Y(25) + 3).toFixed(1) + '" text-anchor="end">+25</text>' +
+      '<text x="' + (L - 6) + '" y="' + (midY + 3).toFixed(1) + '" text-anchor="end">0</text>' +
+      '<text x="' + (L - 6) + '" y="' + (Y(-25) + 3).toFixed(1) + '" text-anchor="end">-25</text>';
+    sum.stations.forEach((s, i) => { dev += '<text x="' + X(i).toFixed(1) + '" y="177" text-anchor="middle">' + s.height_m.toFixed(0) + ' m</text>'; });
+    dev += "</g>";
+    $("#shf-dev").innerHTML = dev;
+
+    // Metrics
+    const worstDev = Math.max(...SHF.WALL_ORDER.map((wl) => Math.abs(sum.deviations[wl][selIdx].dev_mm)));
+    $("#shf-metrics").innerHTML =
+      "<dt>Clear width × depth</dt><dd>" + sec.width_mm + " × " + sec.depth_mm + " mm</dd>" +
+      "<dt>Diagonal span</dt><dd>" + Math.round(sec.diag_mm) + " mm</dd>" +
+      "<dt>Peak wall dev</dt><dd" + (worstDev > 25 ? ' class="bad"' : ' class="ok"') + ">" + (worstDev > 25 ? ">" : "≤") + " 25 mm (" + worstDev + " mm)</dd>" +
+      "<dt>Protrusions (&gt;50 mm)</dt><dd" + (sec.protrusions.length ? ' class="bad"' : "") + ">" + (sec.protrusions.length ? sec.protrusions.map((p) => p.wall + " +" + p.mm + " mm").join(", ") : "none") + "</dd>";
+
+    // Height fix
+    const fState = fault === "move" ? { cart_b_moved: true } : fault === "drift" ? { laser_drift_m: 0.018 } : fault === "age" ? { age_s: 320 } : { age_s: 12 };
+    const val = SHF.heightFixValidity(FIX_META[fixSource], fState);
+    const box = $("#shf-fix-msg");
+    box.className = "fix-msg" + (val.valid ? "" : " bad");
+    box.textContent = val.valid
+      ? "Valid (" + FIX_META[fixSource].label + "): " + FIX_META[fixSource].formula + " — sweep armed"
+      : "Blocked: " + val.reason;
+
+    $("#shf-env").innerHTML =
+      "<dt>Min width</dt><dd>" + env.width_mm + " mm</dd>" +
+      "<dt>Min depth</dt><dd>" + env.depth_mm + " mm</dd>" +
+      "<dt>Stations</dt><dd>" + sum.stations.length + " sweeps</dd>" +
+      "<dt>Ref band</dt><dd>±25 mm</dd>";
+  };
+
+  $("#shf-tabs").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-idx]");
+    if (!b) return;
+    selIdx = +b.dataset.idx;
+    render();
+  });
+  $("#shf-rot").addEventListener("click", () => {
+    stations[selIdx].rotation = ((stations[selIdx].rotation || 0) + 1) % 4;
+    render();
+  });
+  root.querySelectorAll("[data-fix]").forEach((b) => b.addEventListener("click", () => {
+    fixSource = b.dataset.fix;
+    root.querySelectorAll("[data-fix]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    render();
+  }));
+  root.querySelectorAll("[data-fault]").forEach((b) => b.addEventListener("click", () => {
+    fault = b.dataset.fault;
+    render();
+  }));
+  render();
 }
 }

@@ -1,8 +1,8 @@
 // Spatial figures. Both draw one shaft model (spatialcore.mjs) twice: on the left as an isometric view of
 // the shaft, on the right as the operator panel's live view from Cart B's camera, with its readings.
-// Two points: drag P1/P2 on the live view; the shaft view shows the rays, the 3D segment and its split
-// along gravity. Clearance: drag the reference and upper boxes, move the beam, add glare; the grid,
-// readings and warnings follow the rules of car_top.py.
+// Two points: drag P1/P2 on the live view; models host edge-spread check + 10-frame adaptive MAD & Huber
+// coordinate fusion (PR #99). Clearance: drag the reference and upper boxes, move the beam, add glare or
+// flying depth pixels; follows car_top.py with IMU plane leveling and 3×3 neighborhood support (PR #49).
 import { spatialCoreScript } from "./spatialcore.mjs";
 
 export const spatialCss = `
@@ -42,7 +42,6 @@ export const spatialCss = `
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--sp-blue:#6b9bff}}
 :root[data-theme="dark"]{--sp-blue:#6b9bff}
 
-/* operator panel replica: shares .app tokens with the spot lab when both are on a page; repeated here */
 .spx .app{--a-surface:#fff;--a-line:rgba(0,0,0,.08);--a-text:#1d1d1f;--a-text-2:#6e6e73;--a-text-3:#86868b;--a-accent:#0071e3;--a-accent-soft:rgba(0,113,227,.1);
   --a-ok:#248a3d;--a-ok-soft:rgba(52,199,89,.14);--a-warn:#c93400;--a-warn-soft:rgba(255,149,0,.14);--a-bad:#e0241b;--a-bad-soft:rgba(255,59,48,.11);--a-shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04);
   font:12px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--a-text);display:flex;flex-direction:column;gap:8px}
@@ -104,7 +103,7 @@ export const spatialCss = `
 .spx .side label.rng{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:center}
 .spx .side label.rng input{grid-column:1/3;width:100%;accent-color:var(--accent);margin:0}
 .spx .side label.rng output{font:10.5px var(--mono);text-align:right;color:var(--text-2);white-space:nowrap}
-.spx .side label.chk{display:flex;gap:6px;align-items:center;margin-top:6px}
+.spx .side label.chk{display:flex;gap:6px;align-items:center;margin-top:6px;cursor:pointer}
 .spx .side label.chk input{accent-color:var(--accent);margin:0}
 @media (max-width:760px){
   .spx{grid-template-columns:minmax(0,1fr);gap:14px}
@@ -118,7 +117,7 @@ export const spatialCss = `
 @media (max-width:520px){.spx .side dl.s-read{grid-template-columns:auto minmax(0,1fr)}}
 `;
 
-const appHead = (mode) => `<header class="head"><div class="seg" aria-hidden="true"><span${mode === "two" ? ' class="on"' : ""}>Two points</span><span${mode === "clear" ? ' class="on"' : ""}>Car-top clearance</span></div><div class="badges"><span class="badge ok" data-k="depth">Depth ready</span><span class="badge">14.6 FPS</span></div></header>`;
+const appHead = (mode) => `<header class="head"><div class="seg" aria-hidden="true"><span${mode === "two" ? ' class="on"' : ""}>Two points</span><span${mode === "clear" ? ' class="on"' : ""}>Car-top clearance</span></div><div class="badges"><span class="badge ok" data-k="depth">800P Depth</span><span class="badge">10.0 FPS</span></div></header>`;
 
 export const spatialTwoMarkup = `
 <div class="spx" data-spx="two" id="sp-two">
@@ -127,7 +126,7 @@ export const spatialTwoMarkup = `
     <div><p class="lbl"><b>Along gravity</b><span>IMU vertical</span></p><svg class="chart" data-k="chart" viewBox="0 0 400 260" preserveAspectRatio="xMidYMid meet" role="img" aria-label="The distance split into a vertical and a horizontal part"></svg></div>
   </div>
   <div class="app" aria-label="Replica of the operator panel, two-point mode">
-    <p class="lbl"><b>Operator panel</b><span>replica · labels translated</span></p>
+    <p class="lbl"><b>Operator panel</b><span>client SVG overlay · labels translated</span></p>
     <section class="app-card">${appHead("two")}
       <p class="hintbar" data-k="hint">Click P1 and P2 on textured surfaces; drag an endpoint or nudge it</p>
       <div class="stage" data-k="stage" tabindex="0" role="application" aria-label="Live view. Drag P1 or P2; arrow keys move the selected point by 1 px, Shift by 5 px."><svg data-k="cam" viewBox="0 0 640 400"></svg></div>
@@ -140,6 +139,9 @@ export const spatialTwoMarkup = `
     <p class="s-hint">Drag P1 or P2 on the live view</p>
     <p class="s-keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 1 px</p>
     <p class="s-keys"><kbd>Shift</kbd> 5 px · <kbd>Tab</kbd> next point</p>
+    <div class="s-group"><span>10-frame fusion</span>
+      <label class="chk"><input data-k="spike" type="checkbox"> Inject stereo depth spike</label>
+    </div>
     <div class="s-group"><span>Points in the shaft</span><dl class="s-read" data-k="side"></dl></div>
   </div>
 </div>
@@ -152,7 +154,7 @@ export const spatialClearMarkup = `
     <div><p class="lbl"><b>Clearance profile</b><span>lowest per grid column</span></p><svg class="chart" data-k="chart" viewBox="0 0 400 260" role="img" aria-label="Lowest overhead profile across the width, unknown columns hatched"></svg></div>
   </div>
   <div class="app" aria-label="Replica of the operator panel, car-top clearance mode">
-    <p class="lbl"><b>Operator panel</b><span>replica · labels translated</span></p>
+    <p class="lbl"><b>Operator panel</b><span>client SVG overlay · labels translated</span></p>
     <section class="app-card">${appHead("clear")}
       <p class="hintbar" data-k="hint">Box the flat car top, then box the structure above</p>
       <div class="stage" data-k="stage" tabindex="0" role="application" aria-label="Live view. Drag the blue reference box or the orange upper box; arrow keys move the selected box."><svg data-k="cam" viewBox="0 0 640 400"></svg></div>
@@ -165,6 +167,7 @@ export const spatialClearMarkup = `
     <div class="s-group"><span>Shaft</span>
       <label class="rng">Beam above car top <output data-k="beam-v"></output><input data-k="beam" type="range" min="1300" max="2300" step="50" value="1750"></label>
       <label class="chk"><input data-k="glare" type="checkbox"> Glare on the beam</label>
+      <label class="chk"><input data-k="flying" type="checkbox"> Flying depth pixels</label>
       <label class="chk"><input data-k="wall" type="checkbox"> Reference box on the wall</label></div>
     <div class="s-group"><span>Grid · 6 × 8</span><dl class="s-read" data-k="side"></dl></div>
   </div>
@@ -176,7 +179,6 @@ const figureJs = `
 const CAM = SC.cameraOf();
 const W = SC.IMG.w, H = SC.IMG.h;
 const CLIP_X = 1250, CLIP_Y = 1250;
-// isometric view of the shaft: from behind the camera, up and to the right
 const AZ = 34 * Math.PI / 180, EL = 30 * Math.PI / 180;
 const VW = [Math.sin(AZ) * Math.cos(EL), Math.sin(EL), -Math.cos(AZ) * Math.cos(EL)];
 const VR = (() => { const r = [-VW[2], 0, VW[0]]; const n = Math.hypot(...r); return r.map((v) => v / n); })();
@@ -203,7 +205,6 @@ function isoScene(scene) {
   const key = ({ it, b }) => (it.layer < 2 ? -1e9 + it.layer * 1e6 : 0) + dot([(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[4] + b[5]) / 2], VW);
   list.sort((a, b) => key(a) - key(b));
   let out = "";
-  // floor grid under the car top for scale: 500 mm squares on the car-top surface
   for (const { it, b } of list) {
     for (const f of FACES) {
       const n = f[4];
@@ -222,7 +223,6 @@ function isoScene(scene) {
   return out;
 }
 function isoCamera() {
-  // camera body and a short view volume toward the image corners
   const c = CAM.at;
   const corners = [[0, 0], [W, 0], [W, H], [0, H]].map(([u, v]) => { const d = SC.rayOf(CAM, u, v); return [c[0] + d[0] * 520, c[1] + d[1] * 520, c[2] + d[2] * 520]; });
   let s = '<path class="fr" d="' + corners.map((p) => pathOf([I(c), I(p)], false)).join("") + pathOf(corners.map(I)) + '"/>';
@@ -230,8 +230,7 @@ function isoCamera() {
   for (const f of FACES) { if (dot(f[4], VW) <= 0) continue; s += '<path class="face ' + (f[4][1] > 0 ? "f0" : f[4][0] ? "f2" : "f1") + '" d="' + pathOf(f.slice(0, 4).map((q) => I(corner(body, q)))) + '"/>'; }
   return s;
 }
-// live view: IR-lit mono frame, faces shaded by facing and range, speckle where depth is valid
-const SPECK = (() => { const out = []; let s = 3; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 1400; i++) out.push([r() * W, r() * H]); return out; })();
+// live view: IR-flood-lit mono frame shaded by facing and range
 function camScene(scene) {
   const faces = [];
   for (const it of scene) {
@@ -243,17 +242,13 @@ function camScene(scene) {
       if (dot(n, toCam) <= 0) continue;
       const dist = Math.hypot(...toCam);
       const lam = Math.abs(dot(n, toCam)) / dist;
-      const g = Math.round(255 * Math.min(1, (0.18 + 0.7 * lam) * it.tone * Math.min(1, 1900 / dist)));
+      const g = Math.round(255 * Math.min(1, (0.22 + 0.72 * lam) * it.tone * Math.min(1, 2050 / dist)));
       const glare = it.glare && n[1] < 0;
       faces.push({ layer: it.layer < 2 ? it.layer : 2, dist, d: pathOf(pts3.map((p) => SC.project(CAM, p))), fill: glare ? "rgb(250,250,250)" : "rgb(" + g + "," + g + "," + g + ")" });
     }
   }
   faces.sort((a, b) => a.layer - b.layer || b.dist - a.dist);
-  let out = '<rect width="' + W + '" height="' + H + '" fill="#0c0c0e"/>' + faces.map((f) => '<path d="' + f.d + '" fill="' + f.fill + '"/>').join("");
-  let dots = "";
-  for (const [u, v] of SPECK) { const d = SC.depthAt(scene, CAM, u, v, { noise: false }); if (d.valid) dots += "M" + f2(u) + " " + f2(v) + "h1.4"; }
-  out += '<path d="' + dots + '" stroke="#fff" stroke-opacity=".55" stroke-width="1.4" stroke-linecap="round"/>';
-  return out;
+  return '<rect width="' + W + '" height="' + H + '" fill="#0c0c0e"/>' + faces.map((f) => '<path d="' + f.d + '" fill="' + f.fill + '"/>').join("");
 }
 const fmt = (v) => Math.round(v).toLocaleString("en-US");
 const signed = (v) => (v >= 0 ? "+" : "−") + fmt(Math.abs(v));
@@ -267,11 +262,10 @@ if (two) {
   const camBg = camScene(scene);
   const isoBg = isoScene(scene) + isoCamera();
   const pts = [SC.project(CAM, [-90, -530, 2272]).slice(0, 2).map(Math.round), SC.project(CAM, [90, 610, 2272]).slice(0, 2).map(Math.round)];
-  let sel = 0;
+  let sel = 0, spike = false;
   const camSvg = $("cam"), stage = $("stage");
   const draw = () => {
-    const r = SC.twoPoint(scene, CAM, pts[0], pts[1]);
-    // live view overlay: line, endpoints, 4× loupe on the selected point
+    const r = SC.twoPoint(scene, CAM, pts[0], pts[1], { spike });
     const [a, b] = pts;
     let ov = '<line class="dline" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>';
     pts.forEach((p, i) => { ov += '<g class="ep' + (i === sel ? " sel" : "") + '"><circle class="k" cx="' + p[0] + '" cy="' + p[1] + '" r="9"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="9"/><text x="' + (p[0] + 13) + '" y="' + (p[1] - 10) + '">P' + (i + 1) + "</text></g>"; });
@@ -280,18 +274,17 @@ if (two) {
       '<path d="M' + (lx + L / 2 - 14) + " " + (10 + L / 2) + "h28M" + (lx + L / 2) + " " + (10 + L / 2 - 14) + 'v28" stroke="#ffd60a" stroke-width="2"/></g><rect class="frame" x="' + lx + '" y="10" width="' + L + '" height="' + L + '"/></g>';
     camSvg.innerHTML = camBg + ov;
     $("pos").textContent = "P" + (sel + 1) + " (" + s[0] + ", " + s[1] + ") px";
-    // readings
     const st = $("state");
-    const bad = (p) => !p.valid ? (p.reason === "thin" ? "no depth on a thin rope" : p.reason === "range" ? "outside 0.2–12 m" : "no depth") : "";
+    const bad = (p) => !p.valid ? (p.reason === "thin" ? "no depth on a thin rope" : p.reason === "edge" ? "straddles an object edge (spread " + Math.round(p.spread) + " mm)" : p.reason === "sparse" ? "sparse ROI depth (<30%)" : p.reason === "range" ? "outside 0.2–12 m" : "no depth") : "";
     if (r.ok) {
       st.textContent = "Ready"; st.className = "eyebrow ok";
-      $("reading").innerHTML = '<div><div class="pl">3D distance</div><div class="pv">' + fmt(r.D) + '<small>mm</small></div><div class="ps">camera frame, fused stereo depth</div></div><dl><dt>Height difference</dt><dd>' + signed(r.dv) + " mm</dd><dt>Horizontal</dt><dd>" + fmt(r.dh) + " mm</dd><dt>P1 depth</dt><dd>" + fmt(r.p.zc) + " mm</dd><dt>P2 depth</dt><dd>" + fmt(r.q.zc) + " mm</dd></dl>";
+      const diff = r.naiveD - r.D;
+      $("reading").innerHTML = '<div><div class="pl">3D distance</div><div class="pv">' + fmt(r.D) + '<small>mm</small></div><div class="ps">Huber-fused 3D · ' + r.keptCount + "/" + r.totalCount + " frames" + (r.droppedCount ? " (" + r.droppedCount + " MAD drop)" : "") + '</div></div><dl><dt>Height difference</dt><dd>' + signed(r.dv) + " mm</dd><dt>Horizontal</dt><dd>" + fmt(r.dh) + " mm</dd><dt>P1 / P2 depth</dt><dd>" + fmt(r.p.zc) + " / " + fmt(r.q.zc) + " mm</dd><dt>Z σ (P1 / P2)</dt><dd>" + r.zStd[0].toFixed(1) + " / " + r.zStd[1].toFixed(1) + " mm</dd>" + (spike ? "<dt>Naive mean bias</dt><dd>" + (diff >= 0 ? "+" : "−") + Math.abs(diff).toFixed(1) + " mm</dd>" : "") + "</dl>";
     } else {
-      st.textContent = "Waiting for depth"; st.className = "eyebrow bad";
+      st.textContent = "Rejected"; st.className = "eyebrow bad";
       $("reading").innerHTML = '<div><div class="pl">3D distance</div><div class="pv">—</div></div><ul class="warn">' + [r.p, r.q].map((p, i) => bad(p) ? '<li class="bad">P' + (i + 1) + ": " + bad(p) + "</li>" : "").join("") + "</ul>";
     }
-    $("hint").textContent = r.ok ? "Drag an endpoint or nudge it; confirm to freeze the reading" : "Move the point onto a textured surface with depth";
-    // shaft view
+    $("hint").textContent = r.ok ? "Drag an endpoint or nudge it; confirm to freeze the reading" : "Move the point onto a flat textured surface away from depth edges";
     let iso = isoBg;
     if (r.ok) {
       const A = r.p.p, B = r.q.p, K = [A[0], B[1], A[2]];
@@ -300,10 +293,9 @@ if (two) {
       iso += '<path class="seg" d="' + pathOf([I(A), I(B)], false) + '"/>';
       for (const p of [A, B]) { const q = I(p); iso += '<circle class="pt" cx="' + f2(q[0]) + '" cy="' + f2(q[1]) + '" r="3"/>'; }
     } else {
-      for (const [i, p] of [r.p, r.q].entries()) if (p.valid) { const q = I(p.p); iso += '<path class="ray" d="' + pathOf([I(CAM.at), q], false) + '"/><circle class="pt" cx="' + f2(q[0]) + '" cy="' + f2(q[1]) + '" r="3"/>'; }
+      for (const p of [r.p, r.q]) if (p.valid) { const q = I(p.p); iso += '<path class="ray" d="' + pathOf([I(CAM.at), q], false) + '"/><circle class="pt" cx="' + f2(q[0]) + '" cy="' + f2(q[1]) + '" r="3"/>'; }
     }
     $("iso").innerHTML = iso;
-    // along gravity: right triangle, hypotenuse D
     const ch = $("chart");
     if (r.ok) {
       const k = Math.min(190 / Math.max(Math.abs(r.dv), 1), 200 / Math.max(r.dh, 1));
@@ -312,10 +304,9 @@ if (two) {
       ch.innerHTML = '<path class="tri" d="M' + f2(x0) + " " + f2(y0) + "L" + f2(x1) + " " + f2(y0) + "L" + f2(x1) + " " + f2(y1) + 'Z"/><path class="hyp" d="M' + f2(x0) + " " + f2(y0) + "L" + f2(x1) + " " + f2(y1) + '"/>' +
         '<text x="' + f2((x0 + x1) / 2) + '" y="' + f2(y0 + (r.dv >= 0 ? 20 : -9)) + '" text-anchor="middle">horizontal ' + fmt(r.dh) + ' mm</text><text x="' + f2(x1 + 10) + '" y="' + f2((y0 + y1) / 2 + 5) + '">' + (r.dv >= 0 ? "up " : "down ") + fmt(Math.abs(r.dv)) + ' mm</text>' +
         '<text class="val" x="' + f2((x0 + x1) / 2 - 10) + '" y="' + f2((y0 + y1) / 2 + 5) + '" text-anchor="end">D ' + fmt(r.D) + " mm</text>";
-    } else ch.innerHTML = '<text x="200" y="135" text-anchor="middle">waiting for depth at both points</text>';
-    // side rail
+    } else ch.innerHTML = '<text x="200" y="135" text-anchor="middle">waiting for valid depth at both points</text>';
     $("side").innerHTML = [r.p, r.q].map((p, i) => "<dt>P" + (i + 1) + "</dt><dd>" + (p.valid ? p.p.map((v) => Math.round(v)).join(", ") : bad(p)) + "</dd>").join("") +
-      (r.ok ? "<dt>Noise at P2</dt><dd>±" + (1.2e-6 * r.q.zc * r.q.zc).toFixed(1) + " mm</dd>" : "");
+      (r.ok ? "<dt>Kept</dt><dd>" + r.keptCount + "/" + r.totalCount + " frames</dd><dt>Noise at P2</dt><dd>±" + (1.2e-6 * r.q.zc * r.q.zc).toFixed(1) + " mm</dd>" : "");
   };
   let queued = false;
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
@@ -345,6 +336,7 @@ if (two) {
   });
   two.querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => { sel = +b.dataset.p; two.querySelectorAll("[data-p]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); schedule(); }));
   two.querySelectorAll("[data-d]").forEach((b) => b.addEventListener("click", (ev) => { const [dx, dy] = b.dataset.d.split(",").map(Number); nudge(dx, dy, ev.shiftKey ? 5 : 1); }));
+  $("spike").addEventListener("change", (ev) => { spike = ev.target.checked; schedule(); });
   draw();
 }
 
@@ -354,17 +346,16 @@ if (clr) {
   const $ = local(clr);
   const BASE0 = [110, 366, 530, 398], OVER0 = [40, 34, 600, 96], WALL = [370, 200, 470, 260];
   const boxes = { base: BASE0.slice(), over: OVER0.slice() };
-  let sel = "over", beam = 1750, glare = false, scene = null, camBg = "", isoBg = "";
+  let sel = "over", beam = 1750, glare = false, flying = false, scene = null, camBg = "", isoBg = "";
   const camSvg = $("cam"), stage = $("stage");
   const rebuild = () => {
-    scene = SC.sceneOf({ beamBottom: SC.CAR_TOP_Y + beam, glare });
+    scene = SC.sceneOf({ beamBottom: SC.CAR_TOP_Y + beam, glare, flying });
     camBg = camScene(scene);
     isoBg = isoScene(scene) + isoCamera();
   };
   const ramp = (t) => "color-mix(in srgb,#e5484d " + Math.round((1 - t) * 100) + "%,#30a46c)";
   const draw = () => {
     const r = SC.clearance(scene, CAM, boxes.base, boxes.over);
-    // live view: boxes with their tags
     let ov = "";
     for (const [k, cls, label] of [["base", "base", "Reference"], ["over", "over", "Upper region"]]) {
       const b = boxes[k];
@@ -373,26 +364,23 @@ if (clr) {
     }
     if (r.ok) { const p = SC.project(CAM, r.at); ov += '<path d="M' + f2(p[0] - 12) + " " + f2(p[1]) + "h24M" + f2(p[0]) + " " + f2(p[1] - 12) + 'v24" stroke="#fff" stroke-width="2.5"/>'; }
     camSvg.innerHTML = camBg + ov;
-    // readings
     const st = $("state");
     const g = r.grid;
-    const vals = g ? g.values.flat().filter((v) => v != null) : [];
-    const lo = 800, hi = 2400; // fixed colour scale in mm, the same as the profile axis
+    const lo = 800, hi = 2400;
     const gridHtml = g ? '<div class="grid" style="grid-template-columns:repeat(' + g.cols + ',1fr)">' + g.states.map((row, i) => row.map((s, j) => {
       const low = r.ok && r.lowest[0] === i && r.lowest[1] === j;
       if (s === "measured") { const t = Math.max(0, Math.min(1, (g.values[i][j] - lo) / (hi - lo))); return '<i class="m' + (low ? " low" : "") + '" style="--t:' + t.toFixed(3) + '" title="' + Math.round(g.values[i][j]) + ' mm"></i>'; }
-      return '<i class="' + (s === "unknown" ? "u" : "x") + '" title="' + (s === "unknown" ? "unknown, no valid depth" : "below the margin, excluded") + '"></i>';
+      return '<i class="' + (s === "unknown" ? "u" : "x") + '" title="' + (s === "unknown" ? "unknown, no valid depth or <5 supported pts" : "below the 30 mm margin, excluded") + '"></i>';
     }).join("")).join("") + '</div><div class="legend"><span><i style="background:#e5484d"></i>0.8 m</span><span><i style="background:#30a46c"></i>2.4 m</span><span><i style="background:repeating-linear-gradient(45deg,#999 0 2px,transparent 2px 4px)"></i>unknown</span><span><i style="box-shadow:inset 0 0 0 2px currentColor"></i>lowest</span></div>' : "";
     if (r.ok) {
       st.textContent = "Ready"; st.className = "eyebrow ok";
-      $("reading").innerHTML = '<div><div class="pl">Minimum clearance</div><div class="pv">' + fmt(r.min) + '<small>mm</small></div><div class="ps">cell r' + (r.lowest[0] + 1) + " c" + (r.lowest[1] + 1) + ", along gravity to the reference plane</div></div>" + gridHtml +
+      $("reading").innerHTML = '<div><div class="pl">Minimum clearance</div><div class="pv">' + fmt(r.min) + '<small>mm</small></div><div class="ps">cell r' + (r.lowest[0] + 1) + " c" + (r.lowest[1] + 1) + ", IMU-leveled reference plane</div></div>" + gridHtml +
         (r.warnings.length ? '<ul class="warn">' + r.warnings.map((w) => "<li>" + w + "</li>").join("") + "</ul>" : "");
     } else {
       st.textContent = "Rejected"; st.className = "eyebrow bad";
       $("reading").innerHTML = '<div><div class="pl">Minimum clearance</div><div class="pv">—</div></div><ul class="warn"><li class="bad">' + r.reason + "</li></ul>" + gridHtml;
     }
     $("hint").textContent = r.ok ? "Confirm the reading, then mark the limiting obstruction and save" : r.code.startsWith("base") ? "Box only the flat car top" : "Box the shaft top, beams or other structure above";
-    // shaft view: reference patch through the corner rays, drops from the plane to each cell's lowest point
     let iso = isoBg;
     const b = boxes.base;
     const patch = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([u, v]) => SC.depthAt(scene, CAM, u, v, { noise: false }));
@@ -401,14 +389,13 @@ if (clr) {
       for (let i = 0; i < g.rows; i++) for (let j = 0; j < g.cols; j++) {
         const p = g.locs?.[i]?.[j];
         if (!p) continue;
-        const foot = [p[0], (r.plane.c - r.plane.n[0] * p[0] - r.plane.n[2] * p[2]) / r.plane.n[1], p[2]];
+        const foot = [p[0], r.plane.c, p[2]];
         const t = Math.max(0, Math.min(1, (g.values[i][j] - lo) / (hi - lo)));
         iso += '<path class="drop" style="stroke:' + ramp(t) + '" d="' + pathOf([I(foot), I(p)], false) + '"/>';
       }
-      if (r.ok) { const q = I(r.at), f = I([r.at[0], SC.CAR_TOP_Y, r.at[2]]); iso += '<path class="seg" d="' + pathOf([f, q], false) + '"/><circle class="low" cx="' + f2(q[0]) + '" cy="' + f2(q[1]) + '" r="3"/><circle class="low" cx="' + f2(f[0]) + '" cy="' + f2(f[1]) + '" r="2"/>'; }
+      if (r.ok) { const q = I(r.at), f = I([r.at[0], r.plane.c, r.at[2]]); iso += '<path class="seg" d="' + pathOf([f, q], false) + '"/><circle class="low" cx="' + f2(q[0]) + '" cy="' + f2(q[1]) + '" r="3"/><circle class="low" cx="' + f2(f[0]) + '" cy="' + f2(f[1]) + '" r="2"/>'; }
     }
     $("iso").innerHTML = iso;
-    // clearance profile: lowest value per grid column across the width, unknown columns hatched
     const ch = $("chart");
     let s = '<defs><pattern id="spx-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v5" stroke="var(--faint)" stroke-width="1.6"/></pattern></defs>';
     const X0 = 54, X1 = 392, Y0 = 236, top = 2400, ky = (Y0 - 12) / top;
@@ -435,11 +422,11 @@ if (clr) {
     }
     s += '<path class="base" d="M' + X0 + " " + Y0 + "H" + X1 + '"/>';
     ch.innerHTML = s;
-    // side rail
     const flat = g ? g.states.flat() : [];
     const cnt = (k) => flat.filter((x) => x === k).length;
     const ref = r.reference;
     $("side").innerHTML = (g ? "<dt>Measured</dt><dd>" + cnt("measured") + "</dd><dt>Unknown</dt><dd" + (cnt("unknown") ? ' class="bad"' : "") + ">" + cnt("unknown") + "</dd><dt>Excluded</dt><dd>" + cnt("excluded") + "</dd>" : "") +
+      (r.flyingFiltered ? "<dt>3×3 culled</dt><dd>" + r.flyingFiltered + " px</dd>" : "") +
       (ref ? "<dt>Plane inliers</dt><dd" + (ref.ratio < SC.CLEAR_CFG.min_reference_inlier_ratio ? ' class="bad"' : "") + ">" + Math.round(ref.ratio * 100) + "%</dd><dt>Plane RMS</dt><dd>" + ref.rms.toFixed(1) + " mm</dd><dt>Plane tilt</dt><dd" + (ref.tilt > SC.CLEAR_CFG.max_reference_tilt_deg ? ' class="bad"' : "") + ">" + ref.tilt.toFixed(1) + "°</dd>" : "");
   };
   let queued = false;
@@ -476,6 +463,7 @@ if (clr) {
   const beamIn = $("beam"), beamOut = $("beam-v");
   beamIn.addEventListener("input", () => { beam = +beamIn.value; beamOut.textContent = fmt(beam) + " mm"; rebuild(); schedule(); });
   $("glare").addEventListener("change", (ev) => { glare = ev.target.checked; rebuild(); schedule(); });
+  $("flying").addEventListener("change", (ev) => { flying = ev.target.checked; rebuild(); schedule(); });
   $("wall").addEventListener("change", (ev) => { boxes.base = (ev.target.checked ? WALL : BASE0).slice(); sel = "base"; schedule(); });
   beamOut.textContent = fmt(beam) + " mm";
   rebuild();

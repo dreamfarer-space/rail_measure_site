@@ -7,7 +7,7 @@
 // Payload, from the lower end up: a servo box carrying a turntable disc on four standoffs, a servo in a
 // U-bracket that tilts the OAK-D Pro W, the Lubancat RK3588 enclosure, the tall battery box and two
 // Wi-Fi antennas. The cart stands on the rail above an elevator car top; the camera's view volume, the
-// patch of car top it covers and the IR speckle on that patch follow the servo angle.
+// patch of car top it covers and the infrared flood illumination footprint follow the servo angle.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -427,7 +427,7 @@ const scene = (opts = {}) => [
 ];
 
 const LABEL =
-  "Cart B on the guide rail above an elevator car top. Two timing-belt tracks clamp the rail blade; the jaws and amber pads hold the upper end. A servo on a turntable tilts the OAK-D Pro W stereo camera; its view volume, the patch of car top it covers and the infrared speckle on that patch follow the servo angle.";
+  "Cart B on the guide rail above an elevator car top. Two timing-belt tracks clamp the rail blade; the jaws and amber pads hold the upper end. A servo on a turntable tilts the OAK-D Pro W stereo camera; its view volume and infrared illumination footprint on the car top follow the servo angle.";
 const svg = k.figureSvg({ width: WIDTH, height: HEIGHT, label: LABEL, body: scene() });
 
 // ---- live script -------------------------------------------------------------------------------

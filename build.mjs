@@ -5,8 +5,11 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { page } from "./site.mjs";
 import { spatialCss, spatialTwoMarkup, spatialClearMarkup, spatialScript } from "./figures/spatial.mjs";
+import { shaftCss, shaftMarkup, shaftScript } from "./figures/shaft.mjs";
 import { qualityCss, qualityMarkup, qualityScript } from "./figures/quality.mjs";
 import { spotCss, spotMarkup, spotScript } from "./figures/spotlab.mjs";
+import { defectLabCss, defectLabMarkup, defectLabScript, DEFECT_CLASSES } from "./figures/defectlab.mjs";
+import { safetyCss, safetyMarkup, safetyScript } from "./figures/safety.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const contentDir = process.env.RAIL_SITE_CONTENT || join(HERE, "content");
@@ -25,7 +28,11 @@ const LABEL_EN = {
   wear: "Wear",
   wire_rope_damage: "Wire-rope damage",
 };
-for (const c of samples.classes) c.labelEn = LABEL_EN[c.code] || c.label;
+const COUNT_BY_CODE = Object.fromEntries(DEFECT_CLASSES.map((c) => [c.code, c.count]));
+for (const c of samples.classes) {
+  c.labelEn = LABEL_EN[c.code] || c.label;
+  c.count = COUNT_BY_CODE[c.code] ?? 0;
+}
 
 const esc = (s) =>
   String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -39,14 +46,14 @@ const inline = (s) =>
 const classButtons = samples.classes
   .map(
     (c, i) =>
-      `<button type="button" role="radio" aria-checked="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-file="${esc(c.file)}" data-label="${esc(c.labelEn)}" data-source="${esc(c.source)}">${esc(c.labelEn)}</button>`
+      `<button type="button" role="radio" aria-checked="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-file="${esc(c.file)}" data-label="${esc(c.labelEn)}" data-source="${esc(c.source)}" data-count="${c.count}"><span>${esc(c.labelEn)}</span><small>${c.count}</small></button>`
   )
   .join("");
 
 const gallery = `
 <div class="gallery">
   <div class="classes" role="radiogroup" aria-label="Defect classes">${classButtons}</div>
-  <figure class="sample"><img id="defect-img" src="img/defect/${esc(samples.classes[0].file)}" alt="${esc(samples.classes[0].labelEn)}"><figcaption id="defect-cap">${esc(samples.classes[0].labelEn)} · sample ${esc(samples.classes[0].source)}</figcaption></figure>
+  <figure class="sample"><img id="defect-img" src="img/defect/${esc(samples.classes[0].file)}" alt="${esc(samples.classes[0].labelEn)}"><figcaption id="defect-cap">${esc(samples.classes[0].labelEn)} · ${samples.classes[0].count} training samples · sample ${esc(samples.classes[0].source)}</figcaption></figure>
 </div>`;
 
 const EMBED_EN = {
@@ -69,37 +76,43 @@ const principleScript = () => {
 export const FIGURES = {
   principle: {
     html: `<figure class="fig iso fig" data-theme="light">${localize(fig.stage)}<div class="side"><p class="s-hint"><span class="h-mouse">Move the pointer up and down to drive the cart</span><span class="h-touch">Tap high or low on the figure to drive the cart</span></p><p class="s-keys"><kbd>↑</kbd><kbd>↓</kbd> 1 m</p><p class="s-keys"><kbd>Home</kbd> back to the datum</p><div class="s-group"><span>At the cart</span><dl class="s-read" data-readout aria-live="off"></dl></div></div></figure>
-<p class="fig-cap"><b>Principle</b> · 20 m compressed to 200 units, lateral offset exaggerated 3×, numbers illustrative</p>`,
+<p class="fig-cap"><b>Principle</b> · 20 m compressed to 200 units, lateral offset exaggerated 3×, ±2.0 mm default tolerance, numbers illustrative</p>`,
     css: fig.css,
     script: principleScript(),
   },
   quality: {
     html: `<figure class="fig">${qualityMarkup}</figure>
-<p class="fig-cap"><b>Probes</b> · the frames and windows of issues #20 and #25, run through a JavaScript port of <code>detect_spot()</code> and <code>average_spot_detail()</code>, once with the rules before each fix and once with the current defaults</p>`,
+<p class="fig-cap"><b>Probes</b> · eight frames and windows from issues #20, #25, #50, and #89, run through a JavaScript port of <code>detect_spot()</code> and <code>average_spot_detail()</code>, once with the rules before each fix and once with the current defaults</p>`,
     css: qualityCss,
     script: qualityScript,
   },
   spotlab: {
     html: `<figure class="fig">${spotMarkup}</figure>
-<p class="fig-cap"><b>Linked simulation</b> · left, a synthetic frame with the test-suite Gaussian spot; right, the operator panel's target view with its labels translated, driven by a port of the detector; neither is a camera feed</p>`,
+<p class="fig-cap"><b>Linked simulation</b> · left, a synthetic frame with the test-suite Gaussian spot and switchable paper scenes; right, the operator panel's target view and inline exposure bar, driven by a port of <code>detect_spot()</code>; neither is a camera feed</p>`,
     css: spotCss,
     script: spotScript,
   },
   "spatial-two": {
     html: `<figure class="fig">${spatialTwoMarkup}</figure>
-<p class="fig-cap"><b>Two points</b> · one modelled shaft seen twice: left from outside, right through Cart B's camera (simplified pinhole, 100° wide) as the operator panel shows it; depth carries stereo noise that grows with distance squared, and hoist ropes return none</p>`,
+<p class="fig-cap"><b>Two points</b> · one modelled shaft seen twice: left from outside, right through Cart B's 800P camera (uniform IR flood, 100° wide) as the operator panel shows it; models 5×5 edge-spread rejection, 10-frame adaptive MAD culling, and Huber (δ = 1.345) 3D fusion</p>`,
     css: spatialCss,
     script: spatialScript,
   },
   "spatial-clear": {
     html: `<figure class="fig">${spatialClearMarkup}</figure>
-<p class="fig-cap"><b>Car-top clearance</b> · the same shaft; reference plane by RANSAC, a 6 × 8 grid over the upper box, the 5th-percentile height per cell and the reject rules of <code>car_top.py</code> with its default thresholds</p>`,
+<p class="fig-cap"><b>Car-top clearance</b> · the same shaft; RANSAC + IMU-leveled reference plane, 3×3 neighborhood flying-pixel filter, 6 × 8 upper-box grid, 5th-percentile heights, and <code>min_cell_above_points = 5</code> unknown-space rules from <code>car_top.py</code></p>`,
     css: spatialCss,
     script: spatialScript,
   },
+  "shaft-station": {
+    html: `<figure class="fig">${shaftMarkup}</figure>
+<p class="fig-cap"><b>Shaft survey</b> · four illustrative stations run through a JavaScript port of <code>shaft_geometry.py</code> and <code>cart_height.py</code>: cross-section plan, full-height inscribed clearance envelope, 90° wall rotation, ±25 mm wall-deviation band, and Cart B height-fix CAS invalidation</p>`,
+    css: shaftCss,
+    script: shaftScript,
+  },
   "cart-b": {
     html: `<figure class="fig iso fig" data-theme="light">${cartB.stage}<div class="side"><p class="s-hint"><span class="h-mouse">Point at the figure to aim the camera</span><span class="h-touch">Tap or swipe sideways on the figure to aim the camera</span></p><p class="s-keys"><kbd>←</kbd><kbd>→</kbd> pan</p><p class="s-keys"><kbd>↑</kbd><kbd>↓</kbd> tilt · <kbd>Home</kbd> level</p><div class="s-group"><span>Camera</span><dl class="s-read" data-sp-readout aria-live="off"></dl></div></div></figure>
-<p class="fig-cap"><b>Cart B</b> · drawn from the cart itself; servo ranges from <code>web/src/lib/robot.ts</code>, field of view of the OAK-D Pro W; the car top is drawn closer than in a real shaft, and distances use the drawing scale</p>`,
+<p class="fig-cap"><b>Cart B</b> · drawn from the cart itself; servo ranges from <code>web/src/lib/robot.ts</code>, field of view of the OAK-D Pro W with uniform IR flood; the car top is drawn closer than in a real shaft, and distances use the drawing scale</p>`,
     css: cartB.css + ".sp-stage{cursor:crosshair}",
     script: `(() => {
 ${cartB.script}
@@ -123,19 +136,27 @@ ${cartB.script}
 `,
     script: "",
   },
+  "defect-lab": {
+    html: `<figure class="fig">${defectLabMarkup}</figure>
+<p class="fig-cap"><b>Screening thresholds</b> · JavaScript port of <code>DefectDetector._classify()</code>, exponential temporal smoothing (<code>temporal_smoothing = 0.5</code>), and <code>wide_frame_crops</code> (<code>argmin P(normal)</code>) on illustrative 8-class probability vectors</p>`,
+    css: defectLabCss,
+    script: defectLabScript,
+  },
   "defect-gallery": {
-    html: `<figure class="fig">${gallery}<p class="fig-cap"><b>Samples</b> · eight training photographs, resized to 900 px, watermarks removed; the caption keeps the source id. Labels printed on the equipment itself are part of the equipment, not site copy.</p></figure>`,
+    html: `<figure class="fig">${gallery}<p class="fig-cap"><b>Samples</b> · eight training photographs with their dataset counts from <code>elevator_defects.model_card.json</code> (223 total), resized to 900 px with watermarks removed; the caption keeps the source id. Labels printed on the equipment itself are part of the equipment, not site copy.</p></figure>`,
     css: `
 .gallery .classes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 16px}
-.gallery .classes button{appearance:none;border:0;background:var(--well);color:var(--text-2);border-radius:7px;padding:7px 9px;font:14.5px/1.3 var(--sans);cursor:pointer;transition:background .15s,color .15s;text-align:left}
-.gallery .classes button:hover{background:var(--well-2);color:var(--ink)}
-.gallery .classes button[aria-checked="true"]{background:var(--ink);color:var(--ground)}
+.gallery .classes button{appearance:none;border:0;background:var(--well);color:var(--text-2);border-radius:7px;padding:7px 9px;font:14px/1.3 var(--sans);cursor:pointer;transition:background .15s,color .15s;text-align:left;display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.gallery .classes button small{font:11.5px/1 var(--mono);opacity:.65;flex:none;font-variant-numeric:tabular-nums}
+.gallery .classes button:hover{background:var(--well-2,var(--card));color:var(--ink);box-shadow:0 0 0 1px var(--rule)}
+.gallery .classes button[aria-checked="true"]{background:var(--ink);color:var(--ground);box-shadow:none}
 .gallery .sample{margin:0}
 .gallery .sample img{display:block;width:100%;height:auto;border-radius:10px;background:var(--well);box-shadow:0 0 0 1px var(--rule)}
 .gallery .sample figcaption{font:italic 15px var(--serif);color:var(--muted);margin-top:8px}
 @media (max-width:560px){.gallery .classes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 `,
     script: `
+{
 const buttons = [...document.querySelectorAll(".classes button")];
 const img = document.querySelector("#defect-img");
 const cap = document.querySelector("#defect-cap");
@@ -144,7 +165,7 @@ const select = (b, focus) => {
   if (focus) b.focus();
   img.src = "img/defect/" + b.dataset.file;
   img.alt = b.dataset.label;
-  cap.textContent = b.dataset.label + " · sample " + b.dataset.source;
+  cap.textContent = b.dataset.label + " · " + b.dataset.count + " training samples · sample " + b.dataset.source;
 };
 buttons.forEach((b, i) => {
   b.addEventListener("click", () => select(b, false));
@@ -155,7 +176,14 @@ buttons.forEach((b, i) => {
     select(buttons[(i + step + buttons.length) % buttons.length], true);
   });
 });
+}
 `,
+  },
+  "stop-safety": {
+    html: `<figure class="fig">${safetyMarkup}</figure>
+<p class="fig-cap"><b>Stop verification</b> · interactive state-machine stepper for <code>rail_cart.v2</code> and <code>AutoDescentSafety.tla</code> / <code>RobotStopV2Safety.tla</code>, illustrating isolated Cart A and Cart B stop layers and verified TLA+ safety invariants</p>`,
+    css: safetyCss,
+    script: safetyScript,
   },
 };
 
@@ -296,9 +324,9 @@ const ORDER = ["index", "verticality", "spatial", "defect", "how-i-built-it"];
 const PAGES = {
   index: { file: "index.html", nav: "rail_measure", current: "index.html", figures: ["robots"], strip: true },
   verticality: { file: "verticality.html", nav: "Verticality", current: "verticality.html", figures: ["principle", "spotlab", "quality"] },
-  spatial: { file: "spatial.html", nav: "Spatial measurement", current: "spatial.html", figures: ["cart-b", "spatial-two", "spatial-clear"] },
-  defect: { file: "defect.html", nav: "Defect recognition", current: "defect.html", figures: ["defect-gallery"] },
-  "how-i-built-it": { file: "how-i-built-it.html", nav: "How I built it", current: "how-i-built-it.html", figures: [] },
+  spatial: { file: "spatial.html", nav: "Spatial measurement", current: "spatial.html", figures: ["cart-b", "spatial-two", "spatial-clear", "shaft-station"] },
+  defect: { file: "defect.html", nav: "Defect recognition", current: "defect.html", figures: ["defect-lab", "defect-gallery"] },
+  "how-i-built-it": { file: "how-i-built-it.html", nav: "How I built it", current: "how-i-built-it.html", figures: ["stop-safety"] },
 };
 
 const strip = `<div class="strip">${["camera", "pi", "jaw", "tracks", "target"]
