@@ -4,14 +4,16 @@
 import { spotCoreScript } from "./spotcore.mjs";
 
 export const qualityCss = `
-.qg{display:grid;gap:14px}
-.qg .cases{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--rule);border-left:1px solid var(--rule)}
-.qg .cases button{appearance:none;display:flex;align-items:baseline;gap:6px;border:0;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);background:none;padding:8px 8px;text-align:left;font:12.5px/1.4 var(--sans);color:var(--muted);cursor:pointer;min-width:0}
+.qg{display:grid;gap:14px;--qg-bad:#c0392b;--qg-warn:#b7791f}
+@media (prefers-color-scheme: dark){.qg{--qg-bad:#ff6b6b;--qg-warn:#ffb340}}
+.qg .cases{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr;border-top:1px solid var(--rule);border-left:1px solid var(--rule)}
+.qg .cases button{appearance:none;display:flex;flex-direction:column;justify-content:space-between;gap:2px;border:0;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);background:none;padding:7px 9px;text-align:left;font:12.5px/1.3 var(--sans);color:var(--muted);cursor:pointer;min-width:0}
 .qg .cases button:hover{color:var(--ink)}
 .qg .cases button[aria-selected="true"]{color:var(--ink);background:var(--card);box-shadow:inset 0 -2px 0 var(--ink)}
-.qg .cases i{font:italic 12.5px/1 var(--serif);color:var(--faint)}
-.qg .cases span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.qg .cases sup{font:9px var(--mono);color:var(--faint)}
+.qg .cases .hd{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.qg .cases i{font:italic 12px/1 var(--serif);color:var(--faint)}
+.qg .cases sup{font:9.5px/1 var(--mono);color:var(--faint);position:static}
+.qg .cases .lbl-t{display:block;white-space:nowrap;color:inherit}
 .qg .bar{display:grid;justify-items:start;gap:10px}
 .qg .lbl{display:flex;flex-wrap:wrap;gap:0 10px;font:10.5px/1.5 var(--mono);color:var(--muted);margin:0;min-width:0}
 .qg .lbl b{font-weight:400;color:var(--text-2)}
@@ -20,7 +22,7 @@ export const qualityCss = `
 .qg .mode button:hover{color:var(--ink)}
 .qg .mode button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--rule)}
 .qg canvas{display:block;width:100%;height:auto;border-radius:6px;box-shadow:0 0 0 1px var(--rule)}
-.qg .pipe{display:grid;grid-template-columns:4fr 4fr;gap:0 14px}
+.qg .pipe{display:grid;grid-template-columns:4fr 4fr;gap:0 18px}
 .qg .grp{min-width:0}
 .qg .grp>span{display:block;font:10px/1.5 var(--mono);color:var(--faint);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
 .qg .cells{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);position:relative}
@@ -29,8 +31,8 @@ export const qualityCss = `
 .qg .cell .m{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:11px/1 var(--mono);background:var(--ground);box-shadow:0 0 0 1px var(--rule)}
 .qg .cell .t{font:9px/1.2 var(--mono);color:var(--faint);min-height:1.2em}
 .qg .cell.pass .m{color:var(--accent);box-shadow:0 0 0 1px currentColor}
-.qg .cell.stop .m{color:#fff;background:#c0392b;box-shadow:none}
-.qg .cell.stop{color:#c0392b}
+.qg .cell.stop .m{color:#fff;background:var(--qg-bad);box-shadow:none}
+.qg .cell.stop{color:var(--qg-bad)}
 .qg .cell.absent{color:var(--faint)}
 .qg .cell.absent .n{text-decoration:line-through}
 .qg .cell.absent .m{color:var(--faint);box-shadow:0 0 0 1px var(--rule) inset}
@@ -41,12 +43,12 @@ export const qualityCss = `
 .qg .detail b{font-weight:500}
 .qg .detail .rule{color:var(--muted)}
 .qg .detail .out{grid-column:1/3;font:11px/1.5 var(--mono);color:var(--text-2)}
-.qg .detail.stop .out{color:#c0392b}
+.qg .detail.stop .out{color:var(--qg-bad)}
 .qg .result{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;align-items:baseline;border-top:1px solid var(--rule);padding-top:12px;font-size:12.5px}
 .qg .chip{font:10.5px var(--mono);text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;border-radius:4px;background:var(--well);color:var(--text-2);white-space:nowrap}
 .qg .chip.ok{background:rgba(47,138,87,.12);color:var(--accent)}
-.qg .chip.no{background:rgba(192,57,43,.1);color:#c0392b}
-.qg .chip.warn{background:rgba(183,121,31,.12);color:#b7791f}
+.qg .chip.no{background:rgba(192,57,43,.1);color:var(--qg-bad)}
+.qg .chip.warn{background:rgba(183,121,31,.12);color:var(--qg-warn)}
 .qg .result .sees{grid-column:1/3;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;color:var(--muted);font-size:11.5px}
 .qg .result .sees code{font-size:10.5px;line-height:1.5;white-space:normal;padding:3px 6px}
 .qg .notes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;border-top:1px solid var(--rule);padding-top:12px;font-size:12px;line-height:1.55;color:var(--text-2)}
@@ -77,7 +79,7 @@ export const qualityMarkup = `
 <div class="qg" id="qg">
   <div class="cases" role="tablist" aria-label="Probe cases">${TABS.map(
     ([k, label, issue], i) =>
-      `<button type="button" role="tab" data-case="${k}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}"><i>${String(i + 1).padStart(2, "0")}</i><span>${label}</span><sup>${issue}</sup></button>`
+      `<button type="button" role="tab" data-case="${k}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}"><span class="hd"><i>${String(i + 1).padStart(2, "0")}</i><sup>${issue}</sup></span><span class="lbl-t">${label}</span></button>`
   ).join("")}</div>
   <div class="bar"><div class="mode" role="group" aria-label="Rules"><button type="button" data-mode="before" aria-pressed="true">Before the fix</button><button type="button" data-mode="after" aria-pressed="false">Current gates</button></div>
     <p class="lbl"><b id="qg-vlabel">Probe frame</b><span id="qg-vmeta"></span></p></div>
@@ -119,7 +121,7 @@ if (qg) {
       label: "spot at 320 + half-strength halo at 328", view: [288, 225, 64, 30], prev: null, truth: [320, 240], beforePreset: "BEFORE_20",
       build: () => RS.addSpot(RS.addSpot(RS.paperFrame(640, 480, 7), 320, 240, 6, [5, 60, 10]), 328, 240, 6, [2, 30, 5]),
       story: "A half-strength halo 8 px to the right merges with the spot. In one frame the blend looks like a single, slightly wide spot, and the centroid moves ~2.4 px.",
-      issue: "#20", fix: "Not fixed by thresholding. max_elongation exists but is off by default because a real laser spot can be elliptical. The bias is repeatable and documented under Limits.",
+      issue: "#20", fix: "Not fixed by thresholding. max_elongation exists but is off by default because a real laser spot can be elliptical, leaving a close attached halo as a fixed bias.",
     }),
     moving: {
       kind: "window", label: "15 frames, x from 100 to 114 in 0.42 s", truth: 114, now: 100.42, range: [97, 117], beforePreset: "BEFORE_20",
@@ -237,7 +239,7 @@ if (qg) {
       const pos = "(" + d.x.toFixed(2) + ", " + d.y.toFixed(2) + ")";
       if (!d.usable) return ["ok", "Rejected", pos + " shown in HUD but excluded from averaging", [["bad", d.dark_edge_clipped ? "Clipped by paper edge" : "Spot clipped by edge"]], NO_SPOT];
       if (c.truth === null) return ["no", "Accepted, wrong", pos + " reported, but the frame has no laser at all", [["ok", "Spot locked"]], "Measurement recorded."];
-      if (err > 1) return [key === "halo" ? "warn" : "no", key === "halo" ? "Accepted, biased" : "Accepted, wrong", pos + " · " + err.toFixed(2) + " px (" + (err * SCALE).toFixed(2) + " mm) from the true centre", [["ok", "Spot locked"]], key === "halo" ? "Measurement recorded with a fixed bias; see Limits." : "Measurement recorded."];
+      if (err > 1) return [key === "halo" ? "warn" : "no", key === "halo" ? "Accepted, biased" : "Accepted, wrong", pos + " · " + err.toFixed(2) + " px (" + (err * SCALE).toFixed(2) + " mm) from the true centre", [["ok", "Spot locked"]], key === "halo" ? "Measurement recorded with a fixed bias (max_elongation off by default)." : "Measurement recorded."];
       return ["ok", "Accepted", pos + " · " + err.toFixed(2) + " px from the true centre", [["ok", "Spot locked"]], "Ready to record."];
     }
     const mean = d.mean ? d.mean[0] : null;
@@ -402,7 +404,7 @@ if (qg) {
     picked = +b.dataset.i;
     draw(false);
   });
-  window.addEventListener("rail:theme", () => draw(false));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => draw(false));
   draw(false);
 }
 }

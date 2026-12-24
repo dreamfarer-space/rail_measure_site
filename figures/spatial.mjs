@@ -81,12 +81,12 @@ export const spatialCss = `
 .spx .nudge button{appearance:none;border:0;border-radius:6px;min-width:22px;padding:2px 6px;font-weight:550;font-size:10.5px;line-height:1.4;font-family:inherit;background:color-mix(in srgb,var(--a-text) 6%,transparent);color:var(--a-text);cursor:pointer}
 .spx .nudge button[aria-pressed="true"]{background:var(--a-accent-soft);color:var(--a-accent)}
 .spx .nudge .pos{margin-left:auto;font-family:var(--mono);color:var(--a-text-3)}
-.spx .reading{padding:8px 9px;display:grid;gap:6px}
+.spx .reading{padding:9px 10px;display:grid;gap:7px}
 .spx .reading .pl{font-size:10.5px;font-weight:550;color:var(--a-text-2)}
 .spx .reading .pv{font:600 22px/1.1 var(--mono);font-variant-numeric:tabular-nums}
 .spx .reading .pv small{margin-left:4px;font-size:11px;font-weight:500;color:var(--a-text-3)}
 .spx .reading .ps{font-size:10px;color:var(--a-text-3)}
-.spx .reading dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0;font-size:10.5px}
+.spx .reading dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:10.5px}
 .spx .reading dt{color:var(--a-text-2)}
 .spx .reading dd{margin:0;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
 .spx .reading .warn{margin:0;padding:0;list-style:none;display:grid;gap:3px}
@@ -103,8 +103,10 @@ export const spatialCss = `
 .spx .side label.rng{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:center}
 .spx .side label.rng input{grid-column:1/3;width:100%;accent-color:var(--accent);margin:0}
 .spx .side label.rng output{font:10.5px var(--mono);text-align:right;color:var(--text-2);white-space:nowrap}
-.spx .side label.chk{display:flex;gap:6px;align-items:center;margin-top:6px;cursor:pointer}
-.spx .side label.chk input{accent-color:var(--accent);margin:0}
+.spx .side label.chk{display:grid;grid-template-columns:14px minmax(0,1fr);gap:7px;align-items:start;margin-top:6px;line-height:1.38;cursor:pointer}
+.spx .side label.chk input{accent-color:var(--accent);margin:2px 0 0}
+.spx .side dl.s-read dt{white-space:nowrap}
+.spx .side dl.s-read dd{white-space:normal;word-break:break-word}
 @media (max-width:760px){
   .spx{grid-template-columns:minmax(0,1fr);gap:14px}
   .spx .side{order:1;margin:0 0 6px}
@@ -305,7 +307,8 @@ if (two) {
         '<text x="' + f2((x0 + x1) / 2) + '" y="' + f2(y0 + (r.dv >= 0 ? 20 : -9)) + '" text-anchor="middle">horizontal ' + fmt(r.dh) + ' mm</text><text x="' + f2(x1 + 10) + '" y="' + f2((y0 + y1) / 2 + 5) + '">' + (r.dv >= 0 ? "up " : "down ") + fmt(Math.abs(r.dv)) + ' mm</text>' +
         '<text class="val" x="' + f2((x0 + x1) / 2 - 10) + '" y="' + f2((y0 + y1) / 2 + 5) + '" text-anchor="end">D ' + fmt(r.D) + " mm</text>";
     } else ch.innerHTML = '<text x="200" y="135" text-anchor="middle">waiting for valid depth at both points</text>';
-    $("side").innerHTML = [r.p, r.q].map((p, i) => "<dt>P" + (i + 1) + "</dt><dd>" + (p.valid ? p.p.map((v) => Math.round(v)).join(", ") : bad(p)) + "</dd>").join("") +
+    const shortBad = (p) => !p.valid ? (p.reason === "thin" ? "thin rope" : p.reason === "edge" ? "edge (" + Math.round(p.spread) + " mm)" : p.reason === "sparse" ? "sparse (<30%)" : p.reason === "range" ? "out of range" : "no depth") : "";
+    $("side").innerHTML = [r.p, r.q].map((p, i) => "<dt>P" + (i + 1) + "</dt><dd>" + (p.valid ? p.p.map((v) => Math.round(v)).join(", ") : shortBad(p)) + "</dd>").join("") +
       (r.ok ? "<dt>Kept</dt><dd>" + r.keptCount + "/" + r.totalCount + " frames</dd><dt>Noise at P2</dt><dd>±" + (1.2e-6 * r.q.zc * r.q.zc).toFixed(1) + " mm</dd>" : "");
   };
   let queued = false;

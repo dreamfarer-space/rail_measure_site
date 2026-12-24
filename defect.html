@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M9 2v22M17 2v22M6 6h14M6 13h14M6 20h14' fill='none' stroke='%23171717' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='13' cy='9.5' r='2' fill='%232f8a57'/%3E%3C/svg%3E"><title>Defect recognition · rail_measure</title><script>(()=>{try{const t=localStorage.getItem("rail_site_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch{}})();</script><link rel="preload" href="shared/fonts/eb-garamond-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="shared/fonts/cormorant-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="shared/fonts/crimson-pro-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin><style>@font-face{font-family:"Cinzel";font-style:normal;font-weight:500;font-display:swap;src:url(shared/fonts/cinzel-latin-500-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M9 2v22M17 2v22M6 6h14M6 13h14M6 20h14' fill='none' stroke='%23171717' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='13' cy='9.5' r='2' fill='%232f8a57'/%3E%3C/svg%3E"><title>Defect recognition · rail_measure</title><link rel="preload" href="shared/fonts/eb-garamond-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="shared/fonts/cormorant-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="shared/fonts/crimson-pro-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin><style>@font-face{font-family:"Cinzel";font-style:normal;font-weight:500;font-display:swap;src:url(shared/fonts/cinzel-latin-500-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:"Cinzel";font-style:normal;font-weight:500;font-display:swap;src:url(shared/fonts/cinzel-latin-ext-500-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 @font-face{font-family:"Cinzel";font-style:normal;font-weight:600;font-display:swap;src:url(shared/fonts/cinzel-latin-600-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:"Cinzel";font-style:normal;font-weight:600;font-display:swap;src:url(shared/fonts/cinzel-latin-ext-600-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
@@ -153,21 +153,12 @@ body{font-size:15px;line-height:1.55;font-kerning:normal;font-variant-ligatures:
 .wrap{--gap:36px;grid-template-columns:var(--rail) var(--column) var(--rail);padding-block:40px 110px}
 .rail{font-size:15px;line-height:1.5}
 .rail .brand{margin-bottom:26px;font:600 14px var(--inscription);letter-spacing:.06em}
-.rail .sites{margin:0 0 24px}
+.rail .sites{margin:0 0 30px}
 .rail .sites ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .rail .sites a{color:var(--muted);text-decoration:none;display:block}
 .rail .sites a:hover{color:var(--ink)}
 .rail .sites a[aria-current="page"]{color:var(--ink);text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
-.rail .rail-tools{margin:0 0 26px;padding-top:14px;border-top:1px solid var(--rule);display:grid;gap:10px}
-.rail .lang-link{font:13.5px/1.4 var(--sans);color:var(--muted);text-decoration:none}
-.rail .lang-link:hover{color:var(--ink)}
-.theme-sw{display:inline-flex;padding:2px;border-radius:7px;background:var(--well);width:fit-content}
-.theme-sw button{appearance:none;border:0;background:none;border-radius:5px;padding:2px 8px;font:12.5px/1.4 var(--sans);color:var(--muted);cursor:pointer}
-.theme-sw button:hover{color:var(--ink)}
-.theme-sw button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--rule)}
-.top .top-row{display:flex;align-items:center;gap:10px}
-.top .top-row ul{flex:1;min-width:0}
-.top .theme-sw{flex:none;margin:6px 0}
+.rail .sites .lang-link{margin-top:12px;font:13.5px/1.4 var(--sans);color:var(--muted)}
 .rail .toc{display:grid;gap:6px}
 .rail .toc a{display:block}
 .rail .toc li{opacity:.9}
@@ -279,64 +270,76 @@ main{grid-column:2}
   .fig{margin:32px 0 28px}
 }
 
-.dfl{display:grid;gap:14px}
+.dfl{display:grid;gap:14px;--dfl-bad:#c0392b;--dfl-warn:#b7791f}
+@media (prefers-color-scheme: dark){.dfl{--dfl-bad:#ff6b6b;--dfl-warn:#ffb340}}
 .dfl .presets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--rule);border-left:1px solid var(--rule)}
-.dfl .presets button{appearance:none;border:0;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);background:none;padding:7px 8px;text-align:left;font:12px/1.35 var(--sans);color:var(--muted);cursor:pointer}
+.dfl .presets button{appearance:none;border:0;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);background:none;padding:7px 8px;text-align:left;font:12px/1.35 var(--sans);color:var(--muted);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dfl .presets button:hover{color:var(--ink)}
 .dfl .presets button[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
-.dfl .grid2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:16px;align-items:start}
-.dfl .card-box{background:var(--card);border-radius:10px;box-shadow:0 0 0 1px var(--rule);padding:12px;display:grid;gap:10px}
-.dfl .verdict{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:8px;background:var(--well)}
-.dfl .verdict.ok{background:rgba(47,138,87,.12);color:var(--accent)}
-.dfl .verdict.warn{background:rgba(183,121,31,.14);color:#b7791f}
-.dfl .verdict.bad{background:rgba(192,57,43,.12);color:#c0392b}
-.dfl .verdict strong{font:600 14.5px/1.3 var(--sans);display:block}
-.dfl .verdict small{font:11px/1.4 var(--mono);opacity:.85}
-.dfl .verdict .pct{font:600 22px/1 var(--mono);font-variant-numeric:tabular-nums}
-.dfl .bars{list-style:none;margin:0;padding:0;display:grid;gap:7px}
-.dfl .bars .row{display:flex;justify-content:space-between;gap:8px;font:12px/1.35 var(--sans);color:var(--text-2);margin-bottom:3px}
-.dfl .bars .row span:last-child{font-family:var(--mono);font-size:11.5px;color:var(--ink)}
-.dfl .bars .track{height:6px;border-radius:999px;background:var(--well);overflow:hidden}
-.dfl .bars .fill{height:100%;border-radius:999px;background:var(--ink);transition:width .2s}
-.dfl .bars .fill.bad{background:#c0392b}
+.dfl .stage-card{background:var(--card);border-radius:8px;box-shadow:0 0 0 1px var(--rule);overflow:hidden}
+.dfl .verdict{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--rule)}
+.dfl .verdict .v-main{min-width:0}
+.dfl .verdict .v-tag{display:inline-flex;align-items:center;gap:7px;font:600 14px/1.3 var(--sans);color:var(--ink)}
+.dfl .verdict .v-dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--accent)}
+.dfl .verdict.warn .v-dot{background:var(--dfl-warn)}
+.dfl .verdict.bad .v-dot{background:var(--dfl-bad)}
+.dfl .verdict small{display:block;margin-top:2px;font:11px/1.4 var(--mono);color:var(--muted)}
+.dfl .verdict .v-num{text-align:right;flex:none}
+.dfl .verdict .pct{font:600 22px/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--accent)}
+.dfl .verdict.warn .pct{color:var(--dfl-warn)}
+.dfl .verdict.bad .pct{color:var(--dfl-bad)}
+.dfl .verdict .v-sub{display:block;margin-top:2px;font:10px/1.2 var(--mono);color:var(--muted)}
+.dfl .bars{list-style:none;margin:0;padding:12px 14px;border-bottom:1px solid var(--rule);display:grid;gap:8px}
+.dfl .bars .row{display:flex;justify-content:space-between;gap:8px;font:12.5px/1.3 var(--sans);color:var(--text-2);margin-bottom:4px}
+.dfl .bars .row span:last-child{font-family:var(--mono);font-size:11.5px;color:var(--ink);font-variant-numeric:tabular-nums}
+.dfl .bars .track{height:4px;border-radius:2px;background:var(--well);overflow:hidden}
+.dfl .bars .fill{height:100%;border-radius:2px;background:var(--ink);transition:width .2s}
+.dfl .bars .fill.bad{background:var(--dfl-bad)}
 .dfl .bars .fill.ok{background:var(--accent)}
-.dfl .note-box{font:12.5px/1.5 var(--sans);color:var(--text-2);margin:0}
+.dfl .bars .fill.warn{background:var(--dfl-warn)}
+.dfl .seq-wrap{padding:10px 14px 8px}
 .dfl svg{display:block;width:100%;height:auto}
-.dfl .ctrl{display:grid;gap:8px}
-.dfl .ctrl label.rng{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font:12px/1.4 var(--sans);color:var(--text-2)}
-.dfl .ctrl label.rng output{font:11.5px var(--mono);color:var(--ink)}
-.dfl .ctrl label.rng input{grid-column:1/3;width:100%;accent-color:var(--accent);margin:0}
-.dfl .ctrl label.chk{display:flex;align-items:center;gap:6px;font:12px/1.4 var(--sans);color:var(--text-2);cursor:pointer}
-.dfl .ctrl label.chk input{accent-color:var(--accent);margin:0}
-.dfl .mini-kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font:11.5px/1.5 var(--mono);border-top:1px solid var(--rule);padding-top:8px}
-.dfl .mini-kv dt{font-family:var(--sans);color:var(--muted)}
-.dfl .mini-kv dd{margin:0;text-align:right;color:var(--ink)}
-@media (max-width:680px){
-  .dfl .presets{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .dfl .grid2{grid-template-columns:minmax(0,1fr)}
+.dfl .note-box{padding:10px 14px;border-top:1px solid var(--rule);font:12.5px/1.5 var(--sans);color:var(--text-2);margin:0}
+.dfl .side{top:0}
+.dfl .sliders{display:grid;gap:7px}
+.dfl .side label.rng{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:center}
+.dfl .side label.rng input{grid-column:1/3;width:100%;accent-color:var(--accent);margin:0}
+.dfl .side label.rng output{font:10.5px var(--mono);text-align:right;color:var(--text-2);white-space:nowrap}
+.dfl .side label.chk{display:grid;grid-template-columns:14px minmax(0,1fr);gap:7px;align-items:start;margin-top:8px;line-height:1.38;cursor:pointer}
+.dfl .side label.chk input{accent-color:var(--accent);margin:2px 0 0}
+@media (max-width:760px){
+  .dfl .side dl.s-read{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:0 8px;font-size:10.5px}
 }
+@media (max-width:560px){
+  .dfl .presets{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dfl .presets button:last-child:nth-child(odd){grid-column:1/-1}
+  .dfl .side dl.s-read{grid-template-columns:auto minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){.dfl .bars .fill{transition:none}}
 
 
-.gallery .classes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 16px}
-.gallery .classes button{appearance:none;border:0;background:var(--well);color:var(--text-2);border-radius:7px;padding:7px 9px;font:14px/1.3 var(--sans);cursor:pointer;transition:background .15s,color .15s;text-align:left;display:flex;justify-content:space-between;align-items:baseline;gap:6px}
-.gallery .classes button small{font:11.5px/1 var(--mono);opacity:.65;flex:none;font-variant-numeric:tabular-nums}
-.gallery .classes button:hover{background:var(--well-2,var(--card));color:var(--ink);box-shadow:0 0 0 1px var(--rule)}
+.gallery .classes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr;gap:6px;margin:0 0 16px}
+.gallery .classes button{appearance:none;border:0;background:var(--well);color:var(--text-2);border-radius:7px;padding:8px 10px;font:13.5px/1.28 var(--sans);cursor:pointer;transition:background .15s,color .15s;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+.gallery .classes button span{min-width:0}
+.gallery .classes button small{font:11px/1 var(--mono);color:var(--muted);flex:none;font-variant-numeric:tabular-nums}
+.gallery .classes button:hover{background:var(--well-2,var(--card));color:var(--ink);box-shadow:inset 0 0 0 1px var(--rule)}
 .gallery .classes button[aria-checked="true"]{background:var(--ink);color:var(--ground);box-shadow:none}
+.gallery .classes button[aria-checked="true"] small{color:inherit;opacity:.72}
 .gallery .sample{margin:0}
 .gallery .sample img{display:block;width:100%;height:auto;border-radius:10px;background:var(--well);box-shadow:0 0 0 1px var(--rule)}
 .gallery .sample figcaption{font:italic 15px var(--serif);color:var(--muted);margin-top:8px}
 @media (max-width:560px){.gallery .classes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head><body><div class="wrap">
-<aside class="rail"><a class="brand" href="index.html"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M9 2v22M17 2v22M6 6h14M6 13h14M6 20h14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="13" cy="9.5" r="1.6" fill="var(--accent)"/></svg>rail_measure</a><nav class="sites" aria-label="Site"><ul><li><a href="index.html">rail_measure</a></li><li><a href="verticality.html">Verticality</a></li><li><a href="spatial.html">Spatial measurement</a></li><li><a href="defect.html" aria-current="page">Defect recognition</a></li><li><a href="how-i-built-it.html">How I built it</a></li></ul></nav><div class="rail-tools"><div class="theme-sw" role="group" aria-label="Color theme"><button type="button" data-set-theme="auto" aria-pressed="true">Auto</button><button type="button" data-set-theme="light" aria-pressed="false">Light</button><button type="button" data-set-theme="dark" aria-pressed="false">Dark</button></div><a class="lang-link" href="intro/index.html">Chinese overview →</a></div><ol class="toc" aria-label="On this page"><li><a href="#classifier">Classifier</a></li><li><a href="#eight-classes">Eight classes</a></li><li><a href="#metrics">Metrics</a></li><li><a href="#running-it">Running it</a></li><li><a href="#limits">Limits</a></li></ol></aside>
+<aside class="rail"><a class="brand" href="index.html"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M9 2v22M17 2v22M6 6h14M6 13h14M6 20h14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="13" cy="9.5" r="1.6" fill="var(--accent)"/></svg>rail_measure</a><nav class="sites" aria-label="Site"><ul><li><a href="index.html">rail_measure</a></li><li><a href="verticality.html">Verticality</a></li><li><a href="spatial.html">Spatial measurement</a></li><li><a href="defect.html" aria-current="page">Defect recognition</a></li><li><a href="how-i-built-it.html">How I built it</a></li></ul><a class="lang-link" href="intro/index.html">Chinese overview →</a></nav><ol class="toc" aria-label="On this page"><li><a href="#classifier">Classifier</a></li><li><a href="#eight-classes">Eight classes</a></li><li><a href="#metrics">Metrics</a></li><li><a href="#running-it">Running it</a></li></ol></aside>
 <main>
-<nav class="top" aria-label="Site"><div class="top-row"><ul><li><a href="index.html">rail_measure</a></li><li><a href="verticality.html">Verticality</a></li><li><a href="spatial.html">Spatial measurement</a></li><li><a href="defect.html" aria-current="page">Defect recognition</a></li><li><a href="how-i-built-it.html">How I built it</a></li></ul><div class="theme-sw" role="group" aria-label="Color theme"><button type="button" data-set-theme="auto" aria-pressed="true">Auto</button><button type="button" data-set-theme="light" aria-pressed="false">Light</button><button type="button" data-set-theme="dark" aria-pressed="false">Dark</button></div></div></nav>
+<nav class="top" aria-label="Site"><ul><li><a href="index.html">rail_measure</a></li><li><a href="verticality.html">Verticality</a></li><li><a href="spatial.html">Spatial measurement</a></li><li><a href="defect.html" aria-current="page">Defect recognition</a></li><li><a href="how-i-built-it.html">How I built it</a></li></ul></nav>
 <header class="masthead"><h1 class="title">rail_measure <span>· Defect recognition</span></h1></header>
-<p class="lede">A fine-tuned DINOv2 vision transformer screens elevator components for mechanical wear, corrosion, deformation, and rope damage directly on edge compute.</p>
+<p class="lede">A fine-tuned DINOv2 vision transformer screens elevator components for wear, corrosion, deformation, and rope damage right on Node 2.</p>
 <div class="meta"><span>v1.0.9</span><span>DINOv2 ViT-S/14</span><span>8 classes</span><span>RKNN / ONNX / OpenCV</span></div>
 <article class="article"><h2 class="sec" id="classifier"><span>Classifier</span><i>01</i></h2>
-<p>Defect screening runs a fine-tuned DINOv2 ViT-S/14 vision transformer (<code>vit_small_patch14_dinov2.lvd142m</code>) on Node 2. Frames are resized directly to 224×224 without center cropping so peripheral bolts, guide-shoe clips, and rail edges stay inside the receptive field.</p>
-<div class="noted"><aside class="note" id="note-1"><b>1</b>embedding normalization and softmax removes preprocessing drift, while float64 simplex validation guards against FP16 quantization bias across NPU and CPU backends</aside><p>Input normalization and final softmax are embedded inside the exported ONNX graph (<code>models/elevator_defects.onnx</code>), reducing preprocessing drift across runtimes. Even so, <code>DefectDetector._to_probs()</code> enforces strict <code>float64</code> simplex normalization driven by <code>.model_card.json</code>'s <code>&quot;output&quot;</code> field (<code>&quot;probabilities&quot;</code> vs <code>&quot;logits&quot;</code>, with a tight <code>±2e-3</code> gate when unannotated)—preventing FP16 quantization jitter or all-positive logits from distorting <code>1 − P(normal)</code> (a bug first caught by Hypothesis property testing).<sup class="ref"><a href="#note-1" id="ref-1">1</a></sup></p></div>
-<p>An image's overall anomaly score is <code>1 − P(normal)</code>. When it meets or exceeds <code>anomaly_threshold</code> (default <code>0.5</code>, read from the model card or config), the frame is flagged <code>abnormal</code> and defect classes are ranked among the seven non-normal categories. If the top defect class accounts for less than <code>confidence_threshold</code> (<code>0.5</code>) of the anomaly mass (<code>P(top) / (1 − P(normal)) &lt; 0.5</code>), the verdict is flagged <strong>undetermined</strong> rather than guessing a specific defect type.</p>
+<p>Defect screening uses a fine-tuned DINOv2 ViT-S/14 vision transformer (<code>vit_small_patch14_dinov2.lvd142m</code>) running on Node 2. Input frames resize straight to 224×224 without center cropping so edge bolts, guide-shoe clips, and rail edges stay inside the frame.</p>
+<div class="noted"><aside class="note" id="note-1"><b>1</b>baking normalization and softmax into the model avoids preprocessing drift, while float64 simplex checks catch FP16 quantization skew across NPU and CPU runtimes</aside><p>Input normalization and the final softmax layer are built directly into the exported ONNX graph (<code>models/elevator_defects.onnx</code>) to avoid preprocessing drift across runtimes. Even with that in place, <code>DefectDetector._to_probs()</code> checks <code>float64</code> simplex normalization against <code>.model_card.json</code>'s <code>&quot;output&quot;</code> field (<code>&quot;probabilities&quot;</code> or <code>&quot;logits&quot;</code>, with a <code>±2e-3</code> gate when unannotated) so FP16 quantization jitter or all-positive logits cannot skew <code>1 − P(normal)</code>, a bug first caught by Hypothesis property testing.<sup class="ref"><a href="#note-1" id="ref-1">1</a></sup></p></div>
+<p>The overall anomaly score is <code>1 − P(normal)</code>. Once it reaches <code>anomaly_threshold</code> (default <code>0.5</code>, read from the model card or config), the frame is flagged <code>abnormal</code> and the seven defect classes are ranked. If the top defect holds less than <code>confidence_threshold</code> (<code>0.5</code>) of the anomaly probability (<code>P(top) / (1 − P(normal)) &lt; 0.5</code>), the detector outputs <strong>undetermined</strong> instead of guessing a class.</p>
 <figure class="fig">
 <div class="dfl" id="dfl">
   <div class="presets" role="tablist" aria-label="Screening scenarios">
@@ -346,67 +349,56 @@ main{grid-column:2}
     <button type="button" role="tab" data-p="flicker" aria-selected="false" tabindex="-1">Glare flicker</button>
     <button type="button" role="tab" data-p="wide" aria-selected="false" tabindex="-1">Wide crop</button>
   </div>
-  <div class="grid2">
-    <div class="card-box">
-      <div class="verdict" id="dfl-verdict"></div>
-      <ul class="bars" id="dfl-bars"></ul>
-      <svg id="dfl-seq" viewBox="0 0 320 120" role="img" aria-label="Raw versus exponentially smoothed anomaly score across six frames"></svg>
-      <p class="note-box" id="dfl-note"></p>
+  <div class="stage-card">
+    <div class="verdict" id="dfl-verdict"></div>
+    <ul class="bars" id="dfl-bars"></ul>
+    <div class="seq-wrap"><svg id="dfl-seq" viewBox="0 0 520 144" role="img" aria-label="Raw versus exponentially smoothed anomaly score across six frames"></svg></div>
+    <p class="note-box" id="dfl-note"></p>
+  </div>
+  <div class="side">
+    <p class="s-hint">Adjust thresholds or enable wide crops</p>
+    <div class="s-group"><span>Thresholds</span>
+      <div class="sliders">
+        <label class="rng">Anomaly thr <output id="dfl-at-v">0.50</output><input id="dfl-at" type="range" min="0.20" max="0.85" step="0.05" value="0.50"></label>
+        <label class="rng">Type share thr <output id="dfl-ct-v">0.50</output><input id="dfl-ct" type="range" min="0.25" max="0.85" step="0.05" value="0.50"></label>
+        <label class="rng">Smoothing α <output id="dfl-sm-v">0.50</output><input id="dfl-sm" type="range" min="0" max="0.90" step="0.05" value="0.50"></label>
+      </div>
+      <label class="chk"><input id="dfl-wide" type="checkbox"> Wide crops (3×)</label>
     </div>
-    <div class="card-box ctrl">
-      <label class="rng">anomaly_threshold <output id="dfl-at-v">0.50</output><input id="dfl-at" type="range" min="0.20" max="0.85" step="0.05" value="0.50"></label>
-      <label class="rng">confidence_threshold <output id="dfl-ct-v">0.50</output><input id="dfl-ct" type="range" min="0.25" max="0.85" step="0.05" value="0.50"></label>
-      <label class="rng">temporal_smoothing (α) <output id="dfl-sm-v">0.50</output><input id="dfl-sm" type="range" min="0" max="0.90" step="0.05" value="0.50"></label>
-      <label class="chk"><input id="dfl-wide" type="checkbox"> wide_frame_crops (3× views, argmin P(normal))</label>
-      <dl class="mini-kv" id="dfl-kv"></dl>
-    </div>
+    <div class="s-group"><span>Frame readout</span><dl class="s-read" id="dfl-kv"></dl></div>
   </div>
 </div>
 </figure>
-<p class="fig-cap"><b>Screening thresholds</b> · JavaScript port of <code>DefectDetector._classify()</code>, exponential temporal smoothing (<code>temporal_smoothing = 0.5</code>), and <code>wide_frame_crops</code> (<code>argmin P(normal)</code>) on illustrative 8-class probability vectors</p>
+<p class="fig-cap"><b>Screening thresholds</b> · port of <code>DefectDetector._classify()</code>, exponential smoothing, and <code>wide_frame_crops</code> on illustrative 8-class scores</p>
 <h2 class="sec" id="eight-classes"><span>Eight classes</span><i>02</i></h2>
-<p>The model classifies each frame into one normal class and seven inspection defect categories. Training counts reflect the 223 human-reviewed field photographs recorded in <code>models/elevator_defects.model_card.json</code>—the pronounced class imbalance (from 8 spacing samples to 35 rust samples) directly explains why macro-F1 sits well below binary anomaly AUROC.</p>
-<div class="table-wrap" style="--cols:4"><table class="table"><thead><tr><th scope="col">Class identifier</th><th scope="col">Samples</th><th scope="col">Visual description</th><th scope="col">Typical inspection focus</th></tr></thead><tbody><tr><th scope="row">normal</th><td class="num">103</td><td>Clean or properly maintained component</td><td>Post-repair tickets, healthy rails and brackets</td></tr><tr><th scope="row">rust_corrosion</th><td class="num">35</td><td>Oxidation, surface scaling, pitting</td><td>Guide-rail bases, bracket steelwork</td></tr><tr><th scope="row">oil_dirt</th><td class="num">24</td><td>Heavy sludge accumulation, debris, foreign matter</td><td>Rail bases, pit and sill crevices</td></tr><tr><th scope="row">wire_rope_damage</th><td class="num">22</td><td>Broken wire strands, crown abrasion, necking</td><td>Suspension and governor wire ropes</td></tr><tr><th scope="row">deformation_crack_aging</th><td class="num">12</td><td>Bent flanges, fatigue cracks, brittle rubber</td><td>Rail joints, mounting brackets, dampers</td></tr><tr><th scope="row">missing_loose_part</th><td class="num">10</td><td>Missing fasteners, backed-out bolts, loose clips</td><td>Fishplate bolts, guide-clip assemblies</td></tr><tr><th scope="row">wear</th><td class="num">9</td><td>Localized metal loss, scoring, stepped wear</td><td>Rail working faces, guide-shoe liners</td></tr><tr><th scope="row">clearance_engagement</th><td class="num">8</td><td>Improper mechanical spacing or misalignment</td><td>Guide-shoe clearance, interlocks, door sills</td></tr></tbody></table></div>
+<p>The model sorts each frame into one normal class and seven defect categories. Training counts come from the 223 human-reviewed field photos listed in <code>models/elevator_defects.model_card.json</code>. Having only 8 spacing photos next to 35 rust photos is the main reason macro-F1 sits well below binary anomaly AUROC.</p>
+<div class="table-wrap" style="--cols:4"><table class="table"><thead><tr><th scope="col">Class identifier</th><th scope="col">Samples</th><th scope="col">Visual description</th><th scope="col">Typical inspection focus</th></tr></thead><tbody><tr><th scope="row">normal</th><td class="num">103</td><td>Clean or properly maintained component</td><td>Post-repair tickets, healthy rails and brackets</td></tr><tr><th scope="row">rust_corrosion</th><td class="num">35</td><td>Oxidation, surface scaling, pitting</td><td>Guide-rail bases, bracket steelwork</td></tr><tr><th scope="row">oil_dirt</th><td class="num">24</td><td>Heavy sludge buildup, debris, foreign matter</td><td>Rail bases, pit and sill crevices</td></tr><tr><th scope="row">wire_rope_damage</th><td class="num">22</td><td>Broken wire strands, crown abrasion, necking</td><td>Suspension and governor wire ropes</td></tr><tr><th scope="row">deformation_crack_aging</th><td class="num">12</td><td>Bent flanges, fatigue cracks, brittle rubber</td><td>Rail joints, mounting brackets, dampers</td></tr><tr><th scope="row">missing_loose_part</th><td class="num">10</td><td>Missing fasteners, backed-out bolts, loose clips</td><td>Fishplate bolts, guide-clip assemblies</td></tr><tr><th scope="row">wear</th><td class="num">9</td><td>Localized metal loss, scoring, stepped wear</td><td>Rail working faces, guide-shoe liners</td></tr><tr><th scope="row">clearance_engagement</th><td class="num">8</td><td>Wrong mechanical spacing or misalignment</td><td>Guide-shoe clearance, interlocks, door sills</td></tr></tbody></table></div>
 <figure class="fig">
 <div class="gallery">
   <div class="classes" role="radiogroup" aria-label="Defect classes"><button type="button" role="radio" aria-checked="true" tabindex="0" data-file="normal.jpg" data-label="No visible defect" data-source="asset_0185" data-count="103"><span>No visible defect</span><small>103</small></button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-file="clearance_engagement.jpg" data-label="Spacing or engagement" data-source="asset_0011" data-count="8"><span>Spacing or engagement</span><small>8</small></button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-file="deformation_crack_aging.jpg" data-label="Deformation, cracks, aging" data-source="asset_0030" data-count="12"><span>Deformation, cracks, aging</span><small>12</small></button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-file="missing_loose_part.jpg" data-label="Missing or loose part" data-source="asset_0316" data-count="10"><span>Missing or loose part</span><small>10</small></button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-file="oil_dirt.jpg" data-label="Oil, dirt, foreign object" data-source="asset_0033" data-count="24"><span>Oil, dirt, foreign object</span><small>24</small></button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-file="rust_corrosion.jpg" data-label="Rust" data-source="asset_0008" data-count="35"><span>Rust</span><small>35</small></button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-file="wear.jpg" data-label="Wear" data-source="asset_0017" data-count="9"><span>Wear</span><small>9</small></button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-file="wire_rope_damage.jpg" data-label="Wire-rope damage" data-source="asset_0371" data-count="22"><span>Wire-rope damage</span><small>22</small></button></div>
   <figure class="sample"><img id="defect-img" src="img/defect/normal.jpg" alt="No visible defect"><figcaption id="defect-cap">No visible defect · 103 training samples · sample asset_0185</figcaption></figure>
-</div><p class="fig-cap"><b>Samples</b> · eight training photographs with their dataset counts from <code>elevator_defects.model_card.json</code> (223 total), resized to 900 px with watermarks removed; the caption keeps the source id. Labels printed on the equipment itself are part of the equipment, not site copy.</p></figure>
-<p>The gallery above shows one real training photograph per class, resized to 900 px from field maintenance archives. Service watermarks, timestamps, and red annotation circles were scrubbed from the cleaned training copies so the backbone could not shortcut on ticket markings; final fine-tuning runs 60 epochs on cleaned copies followed by 20 epochs with supplied originals included (<code>EMA</code> weights).</p>
+</div><p class="fig-cap"><b>Samples</b> · eight training photographs from <code>elevator_defects.model_card.json</code> (223 total), resized to 900 px, watermarks removed; labels printed on equipment are part of the equipment</p></figure>
+<p>The gallery above shows one real training photo per class, resized to 900 px from maintenance archives. Service watermarks, timestamps, and red markup circles were scrubbed from the cleaned copies so the network could not memorize ticket marks; final training runs 60 epochs on cleaned copies followed by 20 epochs with the original photos included (<code>EMA</code> weights).</p>
 <h2 class="sec" id="metrics"><span>Metrics</span><i>03</i></h2>
-<p>All 223 photographs (103 normal, 120 defect) were reviewed individually—excluding electrical faults, control panels, paper forms, and normal rail-face lubrication film. Normal examples came from post-repair verification photographs in 139 maintenance tickets and clean hoistway surveys so backgrounds match real elevator shafts.</p>
-<div class="noted"><aside class="note" id="note-2"><b>2</b>grouped cross-validation keeps before-and-after repair photo pairs in the same fold so background memorization cannot inflate validation scores</aside><p>Generalization was estimated using <strong>grouped 5-fold cross-validation</strong>, locking near-duplicates, before-and-after repair pairs from the same ticket, and photos from the same visit into a single fold to eliminate visual leakage.<sup class="ref"><a href="#note-2" id="ref-2">2</a></sup></p></div>
-<p>Frozen DINOv2 ViT-S/14 features with a logistic-regression head established the cross-validated lower bound recorded in <code>models/elevator_defects.model_card.json</code>:</p>
-<div class="table-wrap" style="--cols:3"><table class="table"><thead><tr><th scope="col">Metric (grouped 5-fold CV lower bound)</th><th scope="col">Value</th><th scope="col">Scope</th></tr></thead><tbody><tr><th scope="row">Normal vs anomaly AUROC</th><td class="num">0.93</td><td>Binary screening separation</td></tr><tr><th scope="row">Defect recall at 90% normal specificity</th><td class="num">0.817</td><td>Operating point sensitivity</td></tr><tr><th scope="row">Overall 8-class top-1 accuracy</th><td class="num">0.637</td><td>All 8 classes combined</td></tr><tr><th scope="row">Defect-type top-1 accuracy</th><td class="num">0.592</td><td>Specific defect class among anomalies</td></tr><tr><th scope="row">Macro-F1 (8 classes)</th><td class="num">0.481</td><td>Sensitive to rare classes (8–12 samples)</td></tr></tbody></table></div>
-<p>With only 223 images across eight classes, statistical error bars remain wide. The model card also logs a training-set sanity check (<code>100%</code> top-1 across ONNX Runtime and OpenCV DNN, max normal anomaly <code>0.338</code>, min defect anomaly <code>0.859</code>), explicitly noting that training-photo recall measures runtime parity rather than unseen-site generalization.</p>
+<p>All 223 photos (103 normal, 120 defect) were reviewed by hand, throwing out electrical faults, control cabinets, paper forms, and normal rail-face grease film. Normal examples came from post-repair checks across 139 maintenance tickets and clean shaft surveys so backgrounds match real hoistways.</p>
+<div class="noted"><aside class="note" id="note-2"><b>2</b>grouped cross-validation keeps before-and-after repair pairs in the same fold so recognizing a shaft background cannot inflate validation scores</aside><p>Generalization was tested with <strong>grouped 5-fold cross-validation</strong>, putting near-duplicates, before-and-after repair pairs from the same ticket, and photos from the same site visit into the same fold so a model cannot score high just by recognizing a shaft wall.<sup class="ref"><a href="#note-2" id="ref-2">2</a></sup></p></div>
+<p>Frozen DINOv2 ViT-S/14 features with a logistic-regression head gave the cross-validated lower bound logged in <code>models/elevator_defects.model_card.json</code>:</p>
+<div class="table-wrap" style="--cols:3"><table class="table"><thead><tr><th scope="col">Metric (grouped 5-fold CV lower bound)</th><th scope="col">Value</th><th scope="col">Scope</th></tr></thead><tbody><tr><th scope="row">Normal vs anomaly AUROC</th><td class="num">0.93</td><td>Binary screening separation</td></tr><tr><th scope="row">Defect recall at 90% normal specificity</th><td class="num">0.817</td><td>Operating point sensitivity</td></tr><tr><th scope="row">Overall 8-class top-1 accuracy</th><td class="num">0.637</td><td>All 8 classes combined</td></tr><tr><th scope="row">Defect-type top-1 accuracy</th><td class="num">0.592</td><td>Specific defect class among anomalies</td></tr><tr><th scope="row">Macro-F1 (8 classes)</th><td class="num">0.481</td><td>Weighted equally across rare classes (8–12 samples)</td></tr></tbody></table></div>
+<p>With 223 photos spread over eight classes, error bars are wide. The model card also records a training-set sanity check (<code>100%</code> top-1 on both ONNX Runtime and OpenCV DNN, max normal anomaly <code>0.338</code>, min defect anomaly <code>0.859</code>), noting plainly that training recall only verifies runtime parity, not accuracy in a new shaft.</p>
 <h2 class="sec" id="running-it"><span>Running it</span><i>04</i></h2>
-<p><code>rail_measure/spatial/defect_detection.py</code> loads the first available inference backend in strict priority order (<code>backend: auto</code>):</p>
-<ol><li><strong>RKNN (RK3588 NPU)</strong>: runs <code>models/elevator_defects.rknn</code> (FP16 by default) and feeds <code>uint8 NHWC</code> batches directly into the NPU without host <code>float32</code> NCHW conversion overhead.</li><li><strong>ONNX Runtime (CPU)</strong>: defaults to <code>threads: 2</code>, leaving CPU headroom for concurrent 800P stereo depth and MJPEG streaming.</li><li><strong>OpenCV DNN</strong>: zero-extra-dependency fallback, cross-checked against ONNX Runtime in automated tests.</li></ol>
-<p>Optional inference modes trade latency for recall: <code>tta: hflip</code> averages original and horizontally flipped views (2× cost), and <code>wide_frame_crops: true</code> evaluates the full frame plus left and right square crops on wide imagery, returning the <strong>most suspicious view (<code>argmin P(normal)</code>)</strong> (3× cost).</p>
-<p>During live auto-detection from Cart B (default every 2 s), exponential temporal smoothing (<code>temporal_smoothing: 0.5</code>, resetting after a 10 s gap) suppresses single-frame lighting flicker while preserving the probability simplex. Manual single-frame checks and multi-photo batch uploads (<code>/api/defects/detect_image</code>, up to 30 MB per file with pre-decode header guards enforcing <code>≤ 4096×4096</code> and <code>≤ 16.77M</code> pixels) bypass temporal smoothing and work without a camera attached. All detections accumulate as <strong>multi-defect session records</strong> (<code>session.defects</code>) with persisted evidence images (<code>defect_result_*</code>, <code>defect_upload_*</code>) pinned against cleanup and summarized into the offline Markdown screening reports.</p>
-<h2 class="sec" id="limits"><span>Limits</span><i>05</i></h2>
-<p>The classifier is a whole-frame screener (<code>localization_boxes_available: false</code>): it never draws bounding boxes or pixel masks around a defect. An alert only signals that something in the frame warrants direct inspection.</p>
-<p>The network knows only the eight classes in its training set; novel hardware, electrical faults, or uncataloged failure modes will either fall into <code>undetermined</code> or pass unnoticed. Above all, a <code>normal</code> verdict is never regulatory acceptance: every hoistway component still requires direct visual inspection and sign-off by a licensed inspector.</p></article>
+<p><code>rail_measure/spatial/defect_detection.py</code> (<code>backend: auto</code>) picks the first working backend in order:</p>
+<ol><li><strong>RKNN (RK3588 NPU)</strong>: loads <code>models/elevator_defects.rknn</code> (FP16 by default) and feeds <code>uint8 NHWC</code> batches straight into the NPU without host <code>float32</code> NCHW conversion.</li><li><strong>ONNX Runtime (CPU)</strong>: defaults to <code>threads: 2</code> so CPU time stays free for concurrent 800P stereo depth and MJPEG streaming.</li><li><strong>OpenCV DNN</strong>: zero-dependency fallback, cross-checked against ONNX Runtime in automated tests.</li></ol>
+<p>Optional flags trade speed for recall: <code>tta: hflip</code> averages original and flipped views (2× work), and <code>wide_frame_crops: true</code> checks the full frame plus left and right square crops on wide shots, returning the <strong>most suspicious view (<code>argmin P(normal)</code>)</strong> (3× work).</p>
+<p>During live auto-detection on Cart B (every 2 s by default), exponential smoothing (<code>temporal_smoothing: 0.5</code>, resetting after a 10 s pause) damps single-frame lighting flicker while staying on the probability simplex. Manual single checks and batch photo uploads (<code>/api/defects/detect_image</code>, up to 30 MB per file with pre-decode header guards capping <code>≤ 4096×4096</code> and <code>≤ 16.77M</code> pixels) skip smoothing and run even with no camera plugged in. Saved findings build up as <strong>multi-defect session records</strong> (<code>session.defects</code>), with evidence images (<code>defect_result_*</code>, <code>defect_upload_*</code>) pinned against cleanup and folded into the offline Markdown reports.</p></article>
 <div class="pager"><a href="spatial.html">← Spatial measurement</a><a href="how-i-built-it.html">How I built it →</a></div>
 </main></div>
 <script>
 const dark = matchMedia("(prefers-color-scheme: dark)");
-const themeBtns = [...document.querySelectorAll("[data-set-theme]")];
-const applyTheme = (mode, persist) => {
-  if (mode === "light" || mode === "dark") document.documentElement.dataset.theme = mode;
-  else delete document.documentElement.dataset.theme;
-  if (persist) { try { if (mode === "auto") localStorage.removeItem("rail_site_theme"); else localStorage.setItem("rail_site_theme", mode); } catch {} }
-  for (const b of themeBtns) b.setAttribute("aria-pressed", String(b.dataset.setTheme === mode));
-  window.dispatchEvent(new CustomEvent("rail:theme", { detail: { mode } }));
-};
-for (const b of themeBtns) b.addEventListener("click", () => applyTheme(b.dataset.setTheme, true));
-applyTheme(document.documentElement.dataset.theme || "auto", false);
 for (const box of document.querySelectorAll(".fig.iso")) {
   const sync = () => { const t = document.documentElement.dataset.theme; box.dataset.theme = t ? t : dark.matches ? "dark" : "light"; };
   sync(); dark.addEventListener("change", sync);
   new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 }
-dark.addEventListener("change", () => window.dispatchEvent(new CustomEvent("rail:theme", { detail: { mode: document.documentElement.dataset.theme || "auto" } })));
 // Figures steered by hovering get no pointermove from a tap; replay the tap as one.
 for (const stage of document.querySelectorAll(".iso-stage,.sp-stage")) {
   stage.addEventListener("pointerdown", (ev) => {

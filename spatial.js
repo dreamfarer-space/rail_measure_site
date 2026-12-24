@@ -2537,7 +2537,8 @@ if (two) {
         '<text x="' + f2((x0 + x1) / 2) + '" y="' + f2(y0 + (r.dv >= 0 ? 20 : -9)) + '" text-anchor="middle">horizontal ' + fmt(r.dh) + ' mm</text><text x="' + f2(x1 + 10) + '" y="' + f2((y0 + y1) / 2 + 5) + '">' + (r.dv >= 0 ? "up " : "down ") + fmt(Math.abs(r.dv)) + ' mm</text>' +
         '<text class="val" x="' + f2((x0 + x1) / 2 - 10) + '" y="' + f2((y0 + y1) / 2 + 5) + '" text-anchor="end">D ' + fmt(r.D) + " mm</text>";
     } else ch.innerHTML = '<text x="200" y="135" text-anchor="middle">waiting for valid depth at both points</text>';
-    $("side").innerHTML = [r.p, r.q].map((p, i) => "<dt>P" + (i + 1) + "</dt><dd>" + (p.valid ? p.p.map((v) => Math.round(v)).join(", ") : bad(p)) + "</dd>").join("") +
+    const shortBad = (p) => !p.valid ? (p.reason === "thin" ? "thin rope" : p.reason === "edge" ? "edge (" + Math.round(p.spread) + " mm)" : p.reason === "sparse" ? "sparse (<30%)" : p.reason === "range" ? "out of range" : "no depth") : "";
+    $("side").innerHTML = [r.p, r.q].map((p, i) => "<dt>P" + (i + 1) + "</dt><dd>" + (p.valid ? p.p.map((v) => Math.round(v)).join(", ") : shortBad(p)) + "</dd>").join("") +
       (r.ok ? "<dt>Kept</dt><dd>" + r.keptCount + "/" + r.totalCount + " frames</dd><dt>Noise at P2</dt><dd>±" + (1.2e-6 * r.q.zc * r.q.zc).toFixed(1) + " mm</dd>" : "");
   };
   let queued = false;
@@ -2769,97 +2770,108 @@ const root = document.querySelector("#sp-shaft");
 if (root) {
   const $ = (s) => root.querySelector(s);
   const stations = SHF.DEFAULT_STATIONS.map((s) => ({ ...s, walls: { ...s.walls }, protrusions: s.protrusions.map((p) => ({ ...p })) }));
-  let selIdx = 2; // start on S3 to highlight protrusion + wall deviation
+  let selIdx = 2;
   let fixSource = "marker";
-  let fault = "ok";
+  const faults = { move: false, drift: false, age: false };
   const FIX_META = {
-    marker: { source: "marker", label: "Cart A ArUco ID 7", formula: "H_laser + laser_to_marker + Δz_pivot = 14.00 m" },
-    pit: { source: "pit", label: "Pit floor (≤ 5 m)", formula: "pit_floor_elevation + Δz_pivot = 2.00 m" },
-    top: { source: "top", label: "Shaft top slab (≤ 5 m)", formula: "top_elevation − Δz_top = 20.00 m" },
+    marker: { source: "marker", label: "Cart A ID 7", formula: "14.00 m" },
+    pit: { source: "pit", label: "Pit floor", formula: "2.00 m" },
+    top: { source: "top", label: "Top slab", formula: "20.00 m" },
   };
   const render = () => {
     const sum = SHF.summarizeShaft(stations);
     const cur = sum.stations[selIdx];
     const sec = cur.sec;
     const env = sum.envelope;
-    // Tabs
+    $("#shf-st-lbl").textContent = cur.id + " · " + cur.height_m.toFixed(1) + " m";
     $("#shf-tabs").innerHTML = sum.stations.map((s, i) =>
-      '<button type="button" role="tab" data-idx="' + i + '" aria-selected="' + (i === selIdx) + '">' + s.id + "<span>" + s.height_m.toFixed(1) + " m</span></button>"
+      '<button type="button" role="tab" data-idx="' + i + '" aria-selected="' + (i === selIdx) + '">' + s.id + " " + s.height_m.toFixed(0) + " m</button>"
     ).join("");
-    $("#shf-rot-lbl").textContent = "Wall rotation: " + ((cur.rotation || 0) * 90) + "° CCW";
-    // Plan SVG: pivot at center (180, 160), scale 0.095 px/mm
-    const cx = 180, cy = 160, k = 0.092;
+    $("#shf-rot-lbl").textContent = "Wall rotation · " + ((cur.rotation || 0) * 90) + "°";
+
+    // Plan SVG: generous margins so wall labels and protrusion callouts never collide
+    const cx = 180, cy = 148, k = 0.084;
     const w = sec.walls;
     const xL = cx - w.left * k, xR = cx + w.right * k, yT = cy - w.rear * k, yB = cy + w.door * k;
     const eL = cx - env.left * k, eR = cx + env.right * k, eT = cy - env.rear * k, eB = cy + env.door * k;
-    let plan = '<rect x="' + xL.toFixed(1) + '" y="' + yT.toFixed(1) + '" width="' + (xR - xL).toFixed(1) + '" height="' + (yB - yT).toFixed(1) + '" fill="var(--well)" stroke="var(--ink)" stroke-width="1.8"/>';
-    // Diagonals
-    plan += '<path d="M' + xL.toFixed(1) + " " + yT.toFixed(1) + "L" + xR.toFixed(1) + " " + yB.toFixed(1) + "M" + xR.toFixed(1) + " " + yT.toFixed(1) + "L" + xL.toFixed(1) + " " + yB.toFixed(1) + '" stroke="var(--faint)" stroke-width=".9" stroke-dasharray="3 3"/>';
-    // Envelope inscribed rectangle
-    plan += '<rect x="' + eL.toFixed(1) + '" y="' + eT.toFixed(1) + '" width="' + (eR - eL).toFixed(1) + '" height="' + (eB - eT).toFixed(1) + '" fill="color-mix(in srgb,var(--sp-blue) 12%,transparent)" stroke="var(--sp-blue)" stroke-width="1.5" stroke-dasharray="5 3"/>';
-    // Gimbal pivot crosshair
-    plan += '<circle cx="' + cx + '" cy="' + cy + '" r="4" fill="var(--sp-blue)"/><path d="M' + (cx - 10) + " " + cy + "h20M" + cx + " " + (cy - 10) + 'v20" stroke="var(--sp-blue)" stroke-width="1"/>';
-    // Protrusions
+    let plan = '<rect x="' + xL.toFixed(1) + '" y="' + yT.toFixed(1) + '" width="' + (xR - xL).toFixed(1) + '" height="' + (yB - yT).toFixed(1) + '" fill="var(--well)" stroke="var(--ink)" stroke-width="1.6"/>';
+    plan += '<path d="M' + xL.toFixed(1) + " " + yT.toFixed(1) + "L" + xR.toFixed(1) + " " + yB.toFixed(1) + "M" + xR.toFixed(1) + " " + yT.toFixed(1) + "L" + xL.toFixed(1) + " " + yB.toFixed(1) + '" stroke="var(--faint)" stroke-width=".8" stroke-dasharray="3 3"/>';
+    plan += '<rect x="' + eL.toFixed(1) + '" y="' + eT.toFixed(1) + '" width="' + (eR - eL).toFixed(1) + '" height="' + (eB - eT).toFixed(1) + '" fill="color-mix(in srgb,var(--sp-blue) 12%,transparent)" stroke="var(--sp-blue)" stroke-width="1.4" stroke-dasharray="5 3"/>';
+    plan += '<circle cx="' + cx + '" cy="' + cy + '" r="3.5" fill="var(--sp-blue)"/><path d="M' + (cx - 9) + " " + cy + "h18M" + cx + " " + (cy - 9) + 'v18" stroke="var(--sp-blue)" stroke-width="1"/>';
     for (const pr of sec.protrusions) {
-      const px = pr.wall === "left" ? xL : pr.wall === "right" ? xR - pr.mm * k : cx - 18;
-      const py = pr.wall === "rear" ? yT : pr.wall === "door" ? yB - pr.mm * k : cy - 18;
-      const pw = pr.wall === "left" || pr.wall === "right" ? Math.max(8, pr.mm * k) : 36;
-      const ph = pr.wall === "rear" || pr.wall === "door" ? Math.max(8, pr.mm * k) : 36;
-      plan += '<rect x="' + px.toFixed(1) + '" y="' + py.toFixed(1) + '" width="' + pw.toFixed(1) + '" height="' + ph.toFixed(1) + '" fill="#c0392b" fill-opacity=".85"/>';
+      const px = pr.wall === "left" ? xL : pr.wall === "right" ? xR - pr.mm * k : cx - 16;
+      const py = pr.wall === "rear" ? yT : pr.wall === "door" ? yB - pr.mm * k : cy - 16;
+      const pw = pr.wall === "left" || pr.wall === "right" ? Math.max(7, pr.mm * k) : 32;
+      const ph = pr.wall === "rear" || pr.wall === "door" ? Math.max(7, pr.mm * k) : 32;
+      plan += '<rect x="' + px.toFixed(1) + '" y="' + py.toFixed(1) + '" width="' + pw.toFixed(1) + '" height="' + ph.toFixed(1) + '" fill="var(--shf-bad)" fill-opacity=".85"/>';
       const lx = pr.wall === "left" ? px + pw + 5 : pr.wall === "right" ? px - 5 : cx;
-      const ly = pr.wall === "door" ? py - 5 : pr.wall === "rear" ? py + ph + 13 : py + 13;
+      const ly = pr.wall === "door" ? py - 6 : pr.wall === "rear" ? py + ph + 13 : py + 13;
       const anc = pr.wall === "left" ? "start" : pr.wall === "right" ? "end" : "middle";
-      plan += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anc + '" font-family="var(--mono)" font-size="10.5" fill="#c0392b">+' + pr.mm + ' mm</text>';
+      plan += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anc + '" font-family="var(--mono)" font-size="10" fill="var(--shf-bad)">+' + pr.mm + ' mm</text>';
     }
-    // Wall labels
-    plan += '<g font-family="var(--mono)" font-size="11" fill="var(--text-2)" text-anchor="middle">' +
+    plan += '<g font-family="var(--mono)" font-size="10.5" fill="var(--text-2)" text-anchor="middle">' +
       '<text x="' + cx + '" y="' + (yT - 10) + '">REAR ' + w.rear + ' mm</text>' +
       '<text x="' + cx + '" y="' + (yB + 17) + '">DOOR ' + w.door + ' mm</text>' +
-      '<text x="' + (xL - 8) + '" y="' + (cy + 4) + '" text-anchor="end">L ' + w.left + '</text>' +
-      '<text x="' + (xR + 8) + '" y="' + (cy + 4) + '" text-anchor="start">R ' + w.right + '</text></g>';
+      '<text x="' + (xL - 8) + '" y="' + (cy + 3.5) + '" text-anchor="end">L ' + w.left + '</text>' +
+      '<text x="' + (xR + 8) + '" y="' + (cy + 3.5) + '" text-anchor="start">R ' + w.right + '</text></g>';
+    plan += '<text x="180" y="286" text-anchor="middle" font-family="var(--mono)" font-size="9.5" fill="var(--muted)">pivot center · solid station · dashed envelope</text>';
     $("#shf-plan").innerHTML = plan;
 
     // Deviation SVG: heights along X, deviation -40..+40 mm along Y
-    const L = 44, R = 342, T = 16, B = 158, midY = (T + B) / 2, ky = (B - T) / 80;
+    const L = 46, R = 338, T = 26, B = 148, midY = (T + B) / 2, ky = (B - T) / 80;
     const X = (i) => L + (i / (sum.stations.length - 1)) * (R - L);
     const Y = (mm) => midY - Math.max(-38, Math.min(38, mm)) * ky;
     let dev = '<rect x="' + L + '" y="' + Y(25).toFixed(1) + '" width="' + (R - L) + '" height="' + (Y(-25) - Y(25)).toFixed(1) + '" fill="color-mix(in srgb,var(--accent) 8%,transparent)"/>';
     dev += '<path d="M' + L + " " + Y(25).toFixed(1) + "H" + R + "M" + L + " " + Y(-25).toFixed(1) + "H" + R + '" stroke="var(--faint)" stroke-dasharray="4 3" stroke-width="1"/>';
     dev += '<path d="M' + L + " " + midY.toFixed(1) + "H" + R + '" stroke="var(--rule)" stroke-width="1"/>';
-    const colors = { rear: "var(--ink)", left: "#c0392b", door: "var(--sp-blue)", right: "var(--accent)" };
+    dev += '<path d="M' + X(selIdx).toFixed(1) + " " + T + "V" + B + '" stroke="var(--faint)" stroke-width="1"/>';
+    const colors = { rear: "var(--ink)", left: "var(--shf-bad)", door: "var(--sp-blue)", right: "var(--accent)" };
     for (const wl of SHF.WALL_ORDER) {
       const pts = sum.deviations[wl];
       const dStr = pts.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(p.dev_mm).toFixed(1)).join("");
-      dev += '<path d="' + dStr + '" fill="none" stroke="' + colors[wl] + '" stroke-width="1.8"/>';
+      dev += '<path d="' + dStr + '" fill="none" stroke="' + colors[wl] + '" stroke-width="1.6"/>';
       pts.forEach((p, i) => {
         const over = Math.abs(p.dev_mm) > SHF.WALL_DEV_REF_MM;
-        dev += '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p.dev_mm).toFixed(1) + '" r="' + (i === selIdx ? 4.2 : 2.8) + '" fill="' + (over ? "#c0392b" : colors[wl]) + '"/>';
+        dev += '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p.dev_mm).toFixed(1) + '" r="' + (i === selIdx ? 3.8 : 2.5) + '" fill="' + (over ? "var(--shf-bad)" : colors[wl]) + '"/>';
       });
     }
-    dev += '<g font-family="var(--mono)" font-size="10" fill="var(--muted)">' +
+    dev += '<g font-family="var(--mono)" font-size="9.5" fill="var(--muted)">' +
       '<text x="' + (L - 6) + '" y="' + (Y(25) + 3).toFixed(1) + '" text-anchor="end">+25</text>' +
       '<text x="' + (L - 6) + '" y="' + (midY + 3).toFixed(1) + '" text-anchor="end">0</text>' +
-      '<text x="' + (L - 6) + '" y="' + (Y(-25) + 3).toFixed(1) + '" text-anchor="end">-25</text>';
-    sum.stations.forEach((s, i) => { dev += '<text x="' + X(i).toFixed(1) + '" y="177" text-anchor="middle">' + s.height_m.toFixed(0) + ' m</text>'; });
+      '<text x="' + (L - 6) + '" y="' + (Y(-25) + 3).toFixed(1) + '" text-anchor="end">-25</text>' +
+      '<text x="' + L + '" y="14" text-anchor="start">mm</text>';
+    const leg = [["rear", "Rear"], ["left", "Left"], ["door", "Door"], ["right", "Right"]];
+    leg.forEach(([k, nm], i) => {
+      const lx = 152 + i * 48;
+      dev += '<circle cx="' + lx + '" cy="11" r="2.6" fill="' + colors[k] + '"/><text x="' + (lx + 6) + '" y="14">' + nm + '</text>';
+    });
+    sum.stations.forEach((s, i) => {
+      dev += '<text x="' + X(i).toFixed(1) + '" y="166" text-anchor="middle"' + (i === selIdx ? ' fill="var(--ink)" font-weight="700"' : "") + ">" + s.height_m.toFixed(0) + " m</text>";
+    });
     dev += "</g>";
     $("#shf-dev").innerHTML = dev;
 
     // Metrics
     const worstDev = Math.max(...SHF.WALL_ORDER.map((wl) => Math.abs(sum.deviations[wl][selIdx].dev_mm)));
     $("#shf-metrics").innerHTML =
-      "<dt>Clear width × depth</dt><dd>" + sec.width_mm + " × " + sec.depth_mm + " mm</dd>" +
+      "<dt>Section W × D</dt><dd>" + sec.width_mm + " × " + sec.depth_mm + " mm</dd>" +
       "<dt>Diagonal span</dt><dd>" + Math.round(sec.diag_mm) + " mm</dd>" +
-      "<dt>Peak wall dev</dt><dd" + (worstDev > 25 ? ' class="bad"' : ' class="ok"') + ">" + (worstDev > 25 ? ">" : "≤") + " 25 mm (" + worstDev + " mm)</dd>" +
-      "<dt>Protrusions (&gt;50 mm)</dt><dd" + (sec.protrusions.length ? ' class="bad"' : "") + ">" + (sec.protrusions.length ? sec.protrusions.map((p) => p.wall + " +" + p.mm + " mm").join(", ") : "none") + "</dd>";
+      "<dt>Peak wall dev</dt><dd" + (worstDev > 25 ? ' class="bad"' : ' class="ok"') + ">" + worstDev + " mm (" + (worstDev > 25 ? "> 25" : "≤ 25") + ")</dd>" +
+      "<dt>Protrusion</dt><dd" + (sec.protrusions.length ? ' class="bad"' : "") + ">" + (sec.protrusions.length ? sec.protrusions.map((p) => p.wall + " +" + p.mm + " mm").join(", ") : "none") + "</dd>";
 
     // Height fix
-    const fState = fault === "move" ? { cart_b_moved: true } : fault === "drift" ? { laser_drift_m: 0.018 } : fault === "age" ? { age_s: 320 } : { age_s: 12 };
+    const fState = {
+      cart_b_moved: faults.move,
+      laser_drift_m: faults.drift ? 0.018 : 0,
+      age_s: faults.age ? 320 : 12,
+    };
     const val = SHF.heightFixValidity(FIX_META[fixSource], fState);
     const box = $("#shf-fix-msg");
     box.className = "fix-msg" + (val.valid ? "" : " bad");
+    box.title = val.valid ? FIX_META[fixSource].label + " · " + FIX_META[fixSource].formula : val.reason;
     box.textContent = val.valid
-      ? "Valid (" + FIX_META[fixSource].label + "): " + FIX_META[fixSource].formula + " — sweep armed"
-      : "Blocked: " + val.reason;
+      ? "Valid · " + FIX_META[fixSource].label + " (" + FIX_META[fixSource].formula + ")"
+      : "Blocked · " + (faults.move ? "Cart B moved (CAS)" : faults.age ? "expired (320 s > 300 s)" : "laser drift 18 mm (> 10 mm)");
 
     $("#shf-env").innerHTML =
       "<dt>Min width</dt><dd>" + env.width_mm + " mm</dd>" +
@@ -2883,8 +2895,8 @@ if (root) {
     root.querySelectorAll("[data-fix]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     render();
   }));
-  root.querySelectorAll("[data-fault]").forEach((b) => b.addEventListener("click", () => {
-    fault = b.dataset.fault;
+  root.querySelectorAll("[data-fault]").forEach((inp) => inp.addEventListener("change", () => {
+    faults[inp.dataset.fault] = inp.checked;
     render();
   }));
   render();

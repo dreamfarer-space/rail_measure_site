@@ -28,7 +28,7 @@ test("five pages are written", () => {
   ]);
 });
 
-test("every page has the five-item site nav, theme switcher, and current version", () => {
+test("every page has the five-item site nav, automatic OS color scheme, and current version", () => {
   assert.equal(VERSION, "1.0.9");
   for (const [slug, html] of Object.entries(pages)) {
     const nav = html.match(/<nav class="sites"[\s\S]*?<\/nav>/)[0];
@@ -36,9 +36,10 @@ test("every page has the five-item site nav, theme switcher, and current version
       assert.ok(nav.includes(">" + label + "</a>"), `${slug} missing ${label}`);
     }
     assert.equal((nav.match(/aria-current="page"/g) || []).length, 1, slug);
-    assert.ok(html.includes('data-set-theme="auto"'), `${slug} missing theme switcher`);
-    assert.ok(html.includes('data-set-theme="light"'), `${slug} missing light button`);
-    assert.ok(html.includes('data-set-theme="dark"'), `${slug} missing dark button`);
+    assert.ok(!html.includes("data-set-theme"), `${slug} must not include a manual theme switcher`);
+    assert.ok(!html.includes("theme-sw"), `${slug} must not include manual theme switcher styles`);
+    assert.ok(!html.includes("rail_site_theme"), `${slug} must not persist manual theme state`);
+    assert.ok(html.includes("prefers-color-scheme: dark"), `${slug} missing automatic OS color scheme`);
     assert.ok(html.includes(`v${VERSION}`), `${slug} missing v${VERSION}`);
     assert.ok(!html.includes("fonts.googleapis.com"), `${slug} must not depend on Google Fonts`);
   }
@@ -50,7 +51,9 @@ test("Chinese overview intro/index.html is up to date, offline, and link-clean",
   assert.ok(!introHtml.includes("±3 mm"), "intro still mentions stale ±3 mm tolerance");
   assert.ok(introHtml.includes("configs/config.pi-verticality.json"), "intro missing updated config path");
   assert.ok(introHtml.includes("configs/config.pi-spatial-defect.json"), "intro missing updated node 2 config path");
-  assert.ok(introHtml.includes('data-set-theme="dark"'), "intro missing theme switcher");
+  assert.ok(!introHtml.includes("data-set-theme"), "intro must not include a manual theme switcher");
+  assert.ok(!introHtml.includes("theme-sw"), "intro must not include manual theme switcher styles");
+  assert.ok(introHtml.includes("prefers-color-scheme: dark"), "intro missing automatic OS color scheme");
   assert.ok(!introHtml.includes("fonts.googleapis.com"), "intro must self-host fonts offline");
   assert.ok(!introHtml.includes("../features/"), "intro still has broken ../features/ link");
   for (const m of introHtml.matchAll(/(?:src|href)="((?!https?:|#|data:)[^"]+)"/g)) {

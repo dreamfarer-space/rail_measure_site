@@ -1586,7 +1586,7 @@ if (paper) {
 
   if ("ResizeObserver" in window) new ResizeObserver(() => { resize(); kick(); }).observe(panel);
   if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) kick(); else cancelAnimationFrame(anim); }).observe(panel);
-  window.addEventListener("rail:theme", () => { col = colors(); render(); });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { col = colors(); render(); });
   resize();
   paint();
   const settle = () => { resize(); kick(); };
@@ -1625,7 +1625,7 @@ if (qg) {
       label: "spot at 320 + half-strength halo at 328", view: [288, 225, 64, 30], prev: null, truth: [320, 240], beforePreset: "BEFORE_20",
       build: () => RS.addSpot(RS.addSpot(RS.paperFrame(640, 480, 7), 320, 240, 6, [5, 60, 10]), 328, 240, 6, [2, 30, 5]),
       story: "A half-strength halo 8 px to the right merges with the spot. In one frame the blend looks like a single, slightly wide spot, and the centroid moves ~2.4 px.",
-      issue: "#20", fix: "Not fixed by thresholding. max_elongation exists but is off by default because a real laser spot can be elliptical. The bias is repeatable and documented under Limits.",
+      issue: "#20", fix: "Not fixed by thresholding. max_elongation exists but is off by default because a real laser spot can be elliptical, leaving a close attached halo as a fixed bias.",
     }),
     moving: {
       kind: "window", label: "15 frames, x from 100 to 114 in 0.42 s", truth: 114, now: 100.42, range: [97, 117], beforePreset: "BEFORE_20",
@@ -1743,7 +1743,7 @@ if (qg) {
       const pos = "(" + d.x.toFixed(2) + ", " + d.y.toFixed(2) + ")";
       if (!d.usable) return ["ok", "Rejected", pos + " shown in HUD but excluded from averaging", [["bad", d.dark_edge_clipped ? "Clipped by paper edge" : "Spot clipped by edge"]], NO_SPOT];
       if (c.truth === null) return ["no", "Accepted, wrong", pos + " reported, but the frame has no laser at all", [["ok", "Spot locked"]], "Measurement recorded."];
-      if (err > 1) return [key === "halo" ? "warn" : "no", key === "halo" ? "Accepted, biased" : "Accepted, wrong", pos + " · " + err.toFixed(2) + " px (" + (err * SCALE).toFixed(2) + " mm) from the true centre", [["ok", "Spot locked"]], key === "halo" ? "Measurement recorded with a fixed bias; see Limits." : "Measurement recorded."];
+      if (err > 1) return [key === "halo" ? "warn" : "no", key === "halo" ? "Accepted, biased" : "Accepted, wrong", pos + " · " + err.toFixed(2) + " px (" + (err * SCALE).toFixed(2) + " mm) from the true centre", [["ok", "Spot locked"]], key === "halo" ? "Measurement recorded with a fixed bias (max_elongation off by default)." : "Measurement recorded."];
       return ["ok", "Accepted", pos + " · " + err.toFixed(2) + " px from the true centre", [["ok", "Spot locked"]], "Ready to record."];
     }
     const mean = d.mean ? d.mean[0] : null;
@@ -1908,7 +1908,7 @@ if (qg) {
     picked = +b.dataset.i;
     draw(false);
   });
-  window.addEventListener("rail:theme", () => draw(false));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => draw(false));
   draw(false);
 }
 }

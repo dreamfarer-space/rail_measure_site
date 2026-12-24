@@ -15,12 +15,12 @@ export const spotCss = `
 .cam #lab-paper{cursor:crosshair;touch-action:none;outline:none;box-shadow:0 0 0 1px var(--rule)}
 .cam #lab-paper:focus-visible{box-shadow:0 0 0 2px var(--accent)}
 .cam #lab-profile{margin-top:10px}
-.cam .side label{display:grid;grid-template-columns:44px minmax(0,1fr) 34px;align-items:center;gap:6px}
+.cam .side label{display:grid;grid-template-columns:46px minmax(0,1fr) 34px;align-items:center;gap:6px}
 .cam .sliders{display:grid;gap:4px}
 .cam .side input[type=range]{width:100%;accent-color:var(--accent);margin:0}
 .cam .side output{font:10.5px var(--mono);text-align:right;color:var(--text-2)}
-.cam .side .s-scene{display:grid;gap:4px}
-.cam .side .s-scene button{appearance:none;border:0;background:var(--well);color:var(--text-2);border-radius:6px;padding:4px 8px;font:12.5px/1.35 var(--sans);text-align:left;cursor:pointer}
+.cam .side .s-scene{display:grid;gap:2px;padding:2px;border-radius:7px;background:var(--well)}
+.cam .side .s-scene button{appearance:none;border:0;background:none;color:var(--text-2);border-radius:5px;padding:4px 8px;font:12.5px/1.35 var(--sans);text-align:left;cursor:pointer}
 .cam .side .s-scene button:hover{color:var(--ink)}
 .cam .side .s-scene button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--rule)}
 
@@ -53,14 +53,16 @@ export const spotCss = `
 .app .hud-empty{left:50%;top:calc(50% + 30px);transform:translateX(-50%);padding:3px 10px;border-radius:999px;background:var(--a-surface);border:1px solid var(--a-line);color:var(--a-text-2);white-space:nowrap}
 .app .hud-dist{right:8px;bottom:8px;padding:3px 8px;border-radius:7px;background:var(--a-surface);border:1px solid var(--a-line-strong);font-family:var(--mono);font-variant-numeric:tabular-nums}
 .app .hud-dist.alert{border-color:var(--a-bad);background:var(--a-bad-soft);color:var(--a-bad)}
-.app .expbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:7px 9px;border-radius:10px;background:var(--a-surface);box-shadow:var(--a-shadow),0 0 0 1px var(--a-line);font-size:11px}
-.app .expbar.sat{background:var(--a-bad-soft);box-shadow:0 0 0 1px color-mix(in srgb,var(--a-bad) 45%,transparent)}
-.app .expbar .exp-info{display:flex;align-items:center;gap:6px;min-width:0}
-.app .expbar .exp-val{font-family:var(--mono);color:var(--a-text-2)}
-.app .expbar .exp-btns{display:flex;gap:4px}
-.app .expbar button{appearance:none;border:0;border-radius:6px;padding:3px 8px;font:550 10.5px/1.3 inherit;background:var(--a-surface-2);color:var(--a-text);cursor:pointer;box-shadow:0 0 0 1px var(--a-line)}
-.app .expbar button:hover{filter:brightness(.96)}
-.app .expbar.sat button.dec{background:var(--a-accent);color:#fff;box-shadow:none}
+.app .expbar{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:10px;background:var(--a-surface);box-shadow:var(--a-shadow),0 0 0 1px var(--a-line);font-size:11px}
+.app .expbar.sat{box-shadow:var(--a-shadow),0 0 0 1px color-mix(in srgb,var(--a-bad) 65%,transparent)}
+.app .expbar .exp-info{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap}
+.app .expbar .exp-sep{color:var(--a-text-3)}
+.app .expbar .exp-val{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--a-text-2)}
+.app .expbar .exp-sat{font:600 9.5px/1 var(--mono);color:var(--a-bad);text-transform:uppercase;letter-spacing:.04em}
+.app .expbar .exp-btns{display:inline-flex;flex:none;gap:2px;padding:2px;border-radius:7px;background:color-mix(in srgb,var(--a-text) 6%,transparent)}
+.app .expbar button{appearance:none;border:0;border-radius:5px;min-width:26px;padding:2px 8px;font:600 12.5px/1.2 var(--mono);background:none;color:var(--a-text);cursor:pointer}
+.app .expbar button:hover{background:var(--a-surface);box-shadow:0 0 0 .5px var(--a-line)}
+.app .expbar.sat button.dec{background:var(--a-surface);color:var(--a-bad);box-shadow:0 0 0 1px color-mix(in srgb,var(--a-bad) 40%,transparent)}
 .app .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .app .tile{display:grid;gap:1px;padding:7px 9px;border-radius:12px;background:var(--a-surface);box-shadow:var(--a-shadow),0 0 0 1px var(--a-line);min-width:0}
 .app .tile span{font-size:10px;font-weight:550;color:var(--a-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -80,6 +82,7 @@ export const spotCss = `
   .cam .side label{grid-template-columns:minmax(0,1fr) auto;gap:2px 4px}
   .cam .side label input{grid-column:1/3;grid-row:2}
   .cam .side .s-scene{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .cam .side .s-scene button{text-align:center}
   .cam .side dl.s-read{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:0 8px;font-size:10.5px}
   .app .app-hud{flex:none;aspect-ratio:3/2;min-height:0}
 }
@@ -103,8 +106,8 @@ export const spotMarkup = `
         <div class="hud-dist" id="lab-dist" hidden></div></div>
     </section>
     <div class="expbar" id="lab-expbar" role="group" aria-label="Inline camera exposure control">
-      <div class="exp-info"><strong>Exposure</strong><span class="exp-val" id="lab-exp-v">3.00 ms</span><span class="badge bad" id="lab-exp-sat" hidden>Lower exposure</span></div>
-      <div class="exp-btns"><button type="button" class="dec" id="lab-exp-dec">Exp −</button><button type="button" id="lab-exp-inc">Exp +</button></div>
+      <div class="exp-info"><strong>Exposure</strong><span class="exp-sep" aria-hidden="true">·</span><span class="exp-val" id="lab-exp-v">3.00 ms</span><span class="exp-sat" id="lab-exp-sat" hidden>sat</span></div>
+      <div class="exp-btns"><button type="button" class="dec" id="lab-exp-dec" aria-label="Decrease exposure">−</button><button type="button" id="lab-exp-inc" aria-label="Increase exposure">+</button></div>
     </div>
     <div class="tiles">
       <div class="tile"><span>Laser height H</span><b>12.400<small>m</small></b><i>live</i></div>
@@ -416,7 +419,7 @@ if (paper) {
 
   if ("ResizeObserver" in window) new ResizeObserver(() => { resize(); kick(); }).observe(panel);
   if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) kick(); else cancelAnimationFrame(anim); }).observe(panel);
-  window.addEventListener("rail:theme", () => { col = colors(); render(); });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { col = colors(); render(); });
   resize();
   paint();
   const settle = () => { resize(); kick(); };
