@@ -242,17 +242,15 @@ button,select,input{font:inherit;color:inherit;accent-color:var(--accent)}
 a,button{touch-action:manipulation}
 .sitebar{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--ground) 93%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 .sitebar>div,.overview,.wrap{width:min(var(--width),100% - var(--gutter)*2);margin:auto}
-.sitebar>div,.brand,.sitebar nav,.sitebar ul,.language{display:flex;align-items:center}
+.sitebar>div,.brand,.sitebar nav,.sitebar ul{display:flex;align-items:center}
 .sitebar>div{height:72px;gap:32px}
 .sitebar a,.overview a,.rail a,.pager a{text-decoration:none}
 .sitebar .brand{font-size:20px;font-weight:650;letter-spacing:-.045em;gap:9px;margin-right:auto}
 .brand svg{width:28px;height:29px}
 .sitebar ul{gap:clamp(18px,2.4vw,36px);padding:0;margin:0;list-style:none}
-.sitebar nav a,.language{font-size:14px;font-weight:500;color:var(--muted);transition:color .2s;white-space:nowrap}
+.sitebar nav a{font-size:14px;font-weight:500;color:var(--muted);transition:color .2s;white-space:nowrap}
 .sitebar nav a[aria-current]{color:var(--accent)}
 .sitebar a:hover{color:var(--ink)}
-.sitebar .language{gap:7px;padding-left:24px;border-left:1px solid var(--rule);color:var(--ink)}
-.language svg{width:16px}
 .sitebar details{display:none}
 .hero{display:grid;grid-template-columns:46% 54%;align-items:center;padding:44px 0 47px}
 .pitch{padding-bottom:12px}
@@ -262,7 +260,6 @@ a,button{touch-action:manipulation}
 h1{font-size:clamp(44px,4vw,58px);line-height:1.07;letter-spacing:-.055em;margin:20px 0;font-weight:600;text-wrap:balance}
 .pitch h1{font-size:clamp(64px,6.2vw,88px);letter-spacing:-.045em;word-spacing:.025em;line-height:1;margin:26px 0 24px}
 .pitch h1 span{color:var(--accent)}
-:lang(zh-CN) .pitch h1{font-size:clamp(48px,5vw,69px);line-height:1.18;letter-spacing:-.05em}
 .pitch p,.lede{font:400 18px/1.6 var(--sans);color:var(--muted);max-width:430px;letter-spacing:-.012em;margin:0}
 .hero-links{margin-top:36px;display:flex;gap:28px;align-items:center;font-size:14px;font-weight:550}
 .hero-links a{display:flex;gap:10px;align-items:center;transition:color .2s,background .2s}
@@ -371,7 +368,6 @@ h1{font-size:clamp(44px,4vw,58px);line-height:1.07;letter-spacing:-.055em;margin
 }
 @media(max-width:960px){
   .sitebar>div{height:62px;gap:16px}
-  .sitebar .language{padding:0;border:0}
   .sitebar>div>nav{display:none}
   .sitebar details{display:block}
   .sitebar summary{cursor:pointer;list-style:none;padding:10px 0 10px 6px}
@@ -383,7 +379,6 @@ h1{font-size:clamp(44px,4vw,58px);line-height:1.07;letter-spacing:-.055em;margin
   .sitebar nav a{display:block;padding:10px 0;font-size:16px}
   .sitebar a[aria-current]{color:var(--accent)}
   .pitch h1{font-size:6.7vw}
-  :lang(zh-CN) .pitch h1{font-size:5.4vw}
   .hero-links{gap:18px}
   .hero-links .action{padding:12px 14px;gap:10px}
   .paths strong{font-size:17px}
@@ -392,7 +387,6 @@ h1{font-size:clamp(44px,4vw,58px);line-height:1.07;letter-spacing:-.055em;margin
   .hero{grid-template-columns:1fr;gap:14px;padding:44px 0 32px}
   .pitch{padding:0}
   .pitch h1{font-size:clamp(48px,13vw,72px);margin:18px 0}
-  :lang(zh-CN) .pitch h1{font-size:clamp(38px,10vw,56px)}
   .pitch p{font-size:16px;max-width:34em}
   .hero-links{margin-top:24px;gap:22px}
   .hero-links .action{padding:14px 16px}
@@ -416,12 +410,9 @@ h1{font-size:clamp(44px,4vw,58px);line-height:1.07;letter-spacing:-.055em;margin
   .table th,.table td{min-width:110px}
   .parts{grid-template-columns:repeat(3,1fr)}
 }
-@media(max-width:380px){.hero-links{font-size:13px;gap:14px}.hero-links .action{gap:6px;padding:13px}.sitebar .language svg{display:none}}
+@media(max-width:380px){.hero-links{font-size:13px;gap:14px}.hero-links .action{gap:6px;padding:13px}}
 
 .archive summary{cursor:pointer;color:var(--accent);padding:14px 0;border-block:1px solid var(--rule)}
-:lang(zh-CN) .parts{grid-template-columns:repeat(3,1fr)}
-:lang(zh-CN) .article{line-height:1.9}
-:lang(zh-CN) .article .sec{letter-spacing:-.015em}
 .fig .iso-stage:focus-visible,.sp-stage:focus-visible{outline:2px solid var(--accent)}
 
 .spx .grid{margin:0}
@@ -441,7 +432,6 @@ h1{font-size:clamp(44px,4vw,58px);line-height:1.07;letter-spacing:-.055em;margin
 <div class="sitebar"><div>
     <a class="brand" href="index.html"><svg viewBox="0 0 30 30" aria-hidden="true"><path fill="currentColor" d="M4 2h5v26H4zm16 0h5v26h-5z"/><path stroke="var(--accent)" stroke-width="3" d="M0 10h29M0 20h29"/></svg>rail_measure</a>
     <nav class="sites" aria-label="Site"><ul><li><a href="index.html" aria-current="page">Overview</a></li><li><a href="verticality.html">Verticality</a></li><li><a href="spatial.html">Spatial measurement</a></li><li><a href="defect.html">Defect recognition</a></li><li><a href="how-i-built-it.html">How I built it</a></li></ul></nav>
-    <a class="language" href="intro/index.html" lang="zh-CN"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="10" cy="10" r="8.5"/><ellipse cx="10" cy="10" rx="4" ry="8.5"/><path d="M2 10h16"/></svg>&#20013;&#25991;</a>
     <details><summary aria-label="Menu"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg></summary><nav class="sites" aria-label="Site"><ul><li><a href="index.html" aria-current="page">Overview</a></li><li><a href="verticality.html">Verticality</a></li><li><a href="spatial.html">Spatial measurement</a></li><li><a href="defect.html">Defect recognition</a></li><li><a href="how-i-built-it.html">How I built it</a></li></ul></nav></details>
   </div></div>
 <main><div class="overview">

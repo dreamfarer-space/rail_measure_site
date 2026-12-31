@@ -2071,15 +2071,11 @@ draw(pose[0], pose[1]);
 
 })();
 (function setupRefuge(root, presets, findBox) {
-  const zh = root.lang === "zh-CN";
+
   const select = root.querySelector("select");
   const [range,blind] = root.querySelectorAll("input");
   const status = root.querySelector('[role="status"]');
-  const messages = zh ? {
-    pass:"初步满足 · 绿色框内每一格都已观测，净高足够。",
-    review:"需要复核 · 所有可能放下安全框的位置都经过盲区。",
-    fail:"空间不足 · 即使消除盲区，也放不下安全框。",
-  } : {
+  const messages = {
     pass:"Preliminary fit · Every cell inside the green box has enough measured height.",
     review:"Review · Every possible placement crosses an unknown cell.",
     fail:"Insufficient space · Even with full visibility the box would not fit.",

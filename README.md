@@ -1,6 +1,6 @@
 # rail_measure_site
 
-Public documentation site for **rail_measure** (`v1.0.9`), an offline elevator guide-rail inspection system. Five English pages plus a standalone Chinese overview (`intro/`), built as static HTML with zero npm dependencies and system fonts.
+Public documentation site for **rail_measure** (`v1.0.9`), an offline elevator guide-rail inspection system. Five English pages, built as static HTML with zero npm dependencies and system fonts.
 
 Live: https://dreamfarer-space.github.io/rail_measure_site/
 
@@ -13,7 +13,6 @@ Live: https://dreamfarer-space.github.io/rail_measure_site/
 | `spatial.html` | Spatial measurement | Mode 1 refuge box search, depth grid, Cart B gimbal and Mode 2 two-point Huber viewer. Historical survey in a collapsed archive |
 | `defect.html` | Defect recognition | Threshold & smoothing playground, 8-class field sample gallery |
 | `how-i-built-it.html` | How I built it | `rail_cart.v2` & TLA+ dual-cart stop stepper |
-| `intro/index.html` | Chinese overview | Cart selector, plumb-line rig, photos and refuge box search |
 
 The shared header and responsive reading layout follow the OS color scheme. Narrow layouts bring notes and controls into the main column.
 
@@ -28,7 +27,6 @@ node anatomy/spatial/build.mjs
 #   vendor/verticality-embed.json, vendor/verticality-cart.svg
 #   vendor/spatial-embed.json, vendor/spatial-cart.svg
 node build.mjs          # writes the five English HTML files and verticality.js / spatial.js / defect.js / how-i-built-it.js
-node intro/build.mjs    # writes intro/index.html
 node --test build.test.mjs
 ```
 
@@ -41,12 +39,11 @@ Sources:
 - `figures/safety.mjs` — `rail_cart.v2` 3-layer stop state machine and TLA+ invariant stepper
 - `anatomy/kit/*.mjs` — isometric 3D projection and lathe primitives
 - `anatomy/verticality/build.mjs` & `anatomy/spatial/build.mjs` — Cart A & Cart B isometric figure generators
-- `intro/` — standalone Chinese overview page (`node intro/build.mjs`)
 - `scripts/` — defect sample selection and resize scripts
 - `site.mjs` — page shell, navigation, table of contents, marginal notes
 - `shared/site-style.mjs` and `shared/layout.css` — shared base rules and responsive layout
 - `shared/overview.mjs` and `shared/interface.js` — cart drawings, navigation, photos and keyboard controls
-- `figures/refuge.mjs` — bilingual demonstration of the 50 mm footprint search with unknown cells
+- `figures/refuge.mjs` — demonstration of the 50 mm footprint search with unknown cells
 - `vendor/` — prebuilt isometric embeds and cart SVGs
 - `img/defect/` — eight defect samples with source ids in `index.json`
 - `img/photos/` — home-page photo strip

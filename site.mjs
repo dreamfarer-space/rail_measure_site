@@ -37,24 +37,21 @@ const instrumentStyle = `
 export const style = baseStyle + instrumentStyle + layout;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&quot;"));
 
-export function bar(current, zh = false) {
-  const labels = ["项目概览","导轨垂直度","空间尺寸","缺陷识别","工程笔记"];
-  const links = SITE_NAV.map(([file,label],i) => {
-    const dest = zh ? ["#top","#principle","#more","#defects","../how-i-built-it.html"][i] : file;
-    return `<li><a href="${dest}"${file===current?' aria-current="page"':""}>${zh?labels[i]:label}</a></li>`;
-  }).join("");
-  const nav = `<nav class="sites" aria-label="${zh?"主导航":"Site"}"><ul>${links}</ul></nav>`;
+function bar(current) {
+  const links = SITE_NAV.map(([file,label]) =>
+    `<li><a href="${file}"${file===current?' aria-current="page"':""}>${label}</a></li>`
+  ).join("");
+  const nav = `<nav class="sites" aria-label="Site"><ul>${links}</ul></nav>`;
   return `<div class="sitebar"><div>
-    <a class="brand" href="${zh?"#top":"index.html"}">${MARK}rail_measure</a>
+    <a class="brand" href="index.html">${MARK}rail_measure</a>
     ${nav}
-    <a class="language" href="${zh?"../index.html":"intro/index.html"}" lang="${zh?"en":"zh-CN"}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="10" cy="10" r="8.5"/><ellipse cx="10" cy="10" rx="4" ry="8.5"/><path d="M2 10h16"/></svg>${zh?"English":"&#20013;&#25991;"}</a>
-    <details><summary aria-label="${zh?"菜单":"Menu"}"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg></summary>${nav}</details>
+    <details><summary aria-label="Menu"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg></summary>${nav}</details>
   </div></div>`;
 }
 
-export function photos(items,dir,zh=false){
+export function photos(items,dir){
   return `<div class="parts">${items.map(([name,label])=>`<button type="button" aria-haspopup="dialog"><img src="${dir}/${name}.jpg" loading="lazy" alt="">${label}</button>`).join("")}</div>
-    <dialog class="photo-view" aria-labelledby="photo-caption"><img alt=""><button type="button" aria-label="${zh?"关闭":"Close"}">×</button><p id="photo-caption"></p></dialog>`;
+    <dialog class="photo-view" aria-labelledby="photo-caption"><img alt=""><button type="button" aria-label="Close">×</button><p id="photo-caption"></p></dialog>`;
 }
 
 export function page({ title, version, kicker, nav, subtitle, lede, meta, toc, body, prev, next, current, extraCss = "", scriptSrc = "" }) {

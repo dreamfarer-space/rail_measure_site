@@ -26,36 +26,32 @@ export function findBox(grid, [w,d,h], anyFace = false) {
   return {status:review ? "review" : "fail"};
 }
 
-export function refugeMarkup(zh=false) {
-  const t = (en,cn) => zh ? cn : en;
-  const labels = zh ? ["蹲姿","站立","旧版避险空间"] : ["Crouching","Standing","2003 refuge"];
-  return `<section class="refuge" lang="${zh?"zh-CN":"en"}" aria-label="${t("Refuge space simulation","安全区域模拟")}">
+export function refugeMarkup() {
+
+  const labels = ["Crouching","Standing","2003 refuge"];
+  return `<section class="refuge" lang="en" aria-label="Refuge space simulation">
     <div class="plan">
-      <svg viewBox="0 0 180 160" role="img" aria-label="${t("Clearance plan","净空俯视图")}"></svg>
-      <div>${t("Simulated deck","模拟站立面")} · 900 × 800 mm</div>
+      <svg viewBox="0 0 180 160" role="img" aria-label="Clearance plan"></svg>
+      <div>Simulated deck · 900 × 800 mm</div>
     </div>
     <div class="controls">
-      <label>${t("Box dimensions (mm)","安全框尺寸（mm）")}
+      <label>Box dimensions (mm)
         <select>${presets.map((dims,i)=>`<option value="${i}">${labels[i]} · ${dims.join(" × ")}</option>`).join("")}</select>
       </label>
-      <label for="headroom">${t("Overhead clearance","上方净高")} <output for="headroom"></output></label>
+      <label for="headroom">Overhead clearance <output for="headroom"></output></label>
       <input id="headroom" type="range" min="400" max="2300" step="50" value="1250">
-      <label><input type="checkbox"> ${t("Add a blind strip","模拟条状盲区")}</label>
+      <label><input type="checkbox"> Add a blind strip</label>
       <p role="status"></p>
     </div>
   </section>`;
 }
 
 function setupRefuge(root, presets, findBox) {
-  const zh = root.lang === "zh-CN";
+
   const select = root.querySelector("select");
   const [range,blind] = root.querySelectorAll("input");
   const status = root.querySelector('[role="status"]');
-  const messages = zh ? {
-    pass:"初步满足 · 绿色框内每一格都已观测，净高足够。",
-    review:"需要复核 · 所有可能放下安全框的位置都经过盲区。",
-    fail:"空间不足 · 即使消除盲区，也放不下安全框。",
-  } : {
+  const messages = {
     pass:"Preliminary fit · Every cell inside the green box has enough measured height.",
     review:"Review · Every possible placement crosses an unknown cell.",
     fail:"Insufficient space · Even with full visibility the box would not fit.",

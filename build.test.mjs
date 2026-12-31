@@ -21,7 +21,6 @@ const pages = {
   defect: read("defect.html"),
   "how-i-built-it": read("how-i-built-it.html"),
 };
-const introHtml = read("intro/index.html");
 
 test("five pages are written", () => {
   assert.deepEqual(files.map((f) => f.split(/[\\/]/).pop()), [
@@ -46,19 +45,11 @@ test("every page has the five-item site nav, automatic OS color scheme, and curr
   }
 });
 
-test("Chinese overview intro/index.html is up to date, offline, and link-clean", () => {
-  assert.ok(introHtml.includes(`v${VERSION}`), "intro missing current version");
-  assert.ok(introHtml.includes("±2.0 mm"), "intro should use ±2.0 mm default tolerance");
-  assert.ok(!introHtml.includes("±3 mm"), "intro still mentions stale ±3 mm tolerance");
-  assert.ok(introHtml.includes("configs/config.pi-verticality.json"), "intro missing updated config path");
-  assert.ok(introHtml.includes("configs/config.pi-spatial-defect.json"), "intro missing updated node 2 config path");
-  assert.ok(!introHtml.includes("data-set-theme"), "intro must not include a manual theme switcher");
-  assert.ok(!introHtml.includes("theme-sw"), "intro must not include manual theme switcher styles");
-  assert.ok(introHtml.includes("prefers-color-scheme: dark"), "intro missing automatic OS color scheme");
-  assert.ok(!introHtml.includes("fonts.googleapis.com"), "intro must self-host fonts offline");
-  assert.ok(!introHtml.includes("../features/"), "intro still has broken ../features/ link");
-  for (const m of introHtml.matchAll(/(?:src|href)="((?!https?:|#|data:)[^"]+)"/g)) {
-    assert.ok(existsSync(join(HERE, "intro", m[1].split(/[?#]/)[0])), `intro broken link: ${m[1]}`);
+test("only the English site is published", () => {
+  assert.ok(!existsSync(join(HERE, "intro", "index.html")));
+  for (const html of Object.values(pages)) {
+    assert.ok(html.includes('<html lang="en">'));
+    assert.doesNotMatch(html, /href="[^"]*intro\/|class="language"|hreflang="zh/i);
   }
 });
 
@@ -137,7 +128,7 @@ test("figure scripts are written, non-empty, and syntactically valid JS", () => 
 });
 
 test("local links, fragments and images resolve", () => {
-  for (const [slug, html] of Object.entries({...pages, "intro/index":introHtml})) {
+  for (const [slug, html] of Object.entries(pages)) {
     for (const m of html.matchAll(/(?:src|href)="((?!https?:|data:)[^"]+)"/g)) {
       const [url, hash] = m[1].split("#");
       const file = url ? join(HERE,dirname(slug),url.split("?")[0]) : join(HERE,slug+".html");
@@ -290,26 +281,22 @@ test("cart stop safety scenarios preserve TLA+ isolation and motion-proof invari
   assert.equal(reset.cartB.latch, true);
 });
 
-test("both overviews expose cart selection and a keyboard-accessible photo viewer", () => {
-  for (const html of [pages.index, introHtml]) {
-    assert.equal((html.match(/<button [^>]*data-cart=/g) || []).length, 2);
-    assert.ok(html.includes('<dialog class="photo-view"'));
-    assert.ok(html.includes('aria-haspopup="dialog"'));
-    assert.ok(html.includes('prefers-reduced-motion'));
-  }
+test("overview exposes cart selection and a keyboard-accessible photo viewer", () => {
+  const html = pages.index;
+  assert.equal((html.match(/<button [^>]*data-cart=/g) || []).length, 2);
+  assert.ok(html.includes('<dialog class="photo-view"'));
+  assert.ok(html.includes('aria-haspopup="dialog"'));
+  assert.ok(html.includes('prefers-reduced-motion'));
 });
 
-test("spatial modes and historical examples remain distinct in both languages", () => {
+test("spatial modes and historical examples remain distinct", () => {
   const h = pages.spatial;
   assert.ok(h.indexOf('id="clearance"') < h.indexOf('id="two-points"'));
   assert.match(h, /<details class="archive">[\s\S]+?id="sp-shaft"[\s\S]+?<\/details>/);
   assert.ok(h.includes("Live station capture and Cart B height fixes have been retired"));
-  assert.ok(introHtml.includes("原井道测站已停止采集"));
-  for (const html of [h, introHtml]) {
-    assert.ok(html.includes('class="refuge"'));
-    assert.ok(html.includes('id="headroom"'));
-    for (const dims of presets) assert.ok(html.includes(dims.join(" × ")));
-  }
+  assert.ok(h.includes('class="refuge"'));
+  assert.ok(h.includes('id="headroom"'));
+  for (const dims of presets) assert.ok(h.includes(dims.join(" × ")));
 });
 
 test("a measured fit takes priority over a blind candidate and insufficient height", () => {
