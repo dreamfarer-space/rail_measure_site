@@ -2,7 +2,7 @@
 title: How I built it
 nav: How I built it
 kicker: Engineering notes
-lede: Notes on building an offline inspection rig, breaking the early code with synthetic probes, proving state invariants with Z3 and TLA+, and making two-cart runs safe.
+lede: How synthetic camera frames exposed errors in spot tracking, and how I tested what happens when either cart loses contact.
 meta: Synthetic probes · Formal verification · Cart safety
 ---
 
@@ -36,7 +36,7 @@ The first probe suite (Issue #20) turned up five failure modes, later joined by 
 | Moving window (#20 & #89) | Lagged 7 px (1.80 mm) | Outlier filter ignores linear ramp | Linear drift `≤ 2.0 px`, rate `≤ 3.5 px/s`, `span ≥ 0.10 s`, `std ≤ 2.5 px` |
 | Sub-floor micro-glitch (#89) | +0.19 px pull in quiet window | Glitches inside ±1.75 px MAD floor | Second-stage Tukey biweight (`fine_mad_floor_px = 0.20 px`, `c = 4.685`) |
 
-Chroma-gain weighting (`G − gain · 0.5(R + B)`) and undistorted area-Jacobian centroids (`|det J|`) landed in PRs #89 and #96, along with startup focus lock and `focus_mismatch` checks so autofocus drift cannot quietly break a ChArUco or target-plane calibration.
+The current detector uses local background subtraction on the green channel. It corrects the resulting centroid once. A focus warning asks the operator to check lens offsets beyond the default ±2 steps.
 
 ## The second bug {#the-second-bug}
 
@@ -65,18 +65,18 @@ formal proofs verify code rules under stated assumptions; they never replace a p
 
 ## Safety, sync, and contracts {#safety-and-contracts}
 
-Getting the rig ready for real shafts meant fixing edge cases across cart motion, networking, and storage:
-
-- **Three-layer cart stop check (`rail_cart.v2`)**: Cart A and Cart B never share a global "stopped" bit. Every stop tracks (1) command sent with a unique `cmdId`, (2) `connectionEpoch`-matched controller `ACK` with `motor = 0,0`, and (3) independent motion proof (Node 1's laser standstill window after `issuedAt` for Cart A; Cart B stops at `controller_acked` until a motion sensor exists). Cart A's closed-loop auto-descent also cuts power 0.16 m early to absorb braking distance, and all watchdogs run on monotonic clocks (`time.monotonic()` / `performance.now()`) so NTP jumps never freeze a timer.
-- **Spatial & car-top updates**: Node 2 runs 800P stereo with uniform IR flood (`800 mA`, avoiding periodic speckle aliasing), undistorts stereo rays, fuses two-point coordinates with adaptive MAD and joint Huber weights (`δ = 1.345`), snaps car-top planes to IMU gravity, filters flying pixels via 3×3 neighborhood support, and expires Cart B height fixes with generation-CAS checks.
-- **Contracts, offline sync, and atomic OTA**: 45 REST and 11 WebSocket JSON Schema contracts (`contracts/v1/`) generate TypeScript types and compact validators offline. Sessions sync through a 1.5 s debounced offline queue with optimistic revision locking (`expected_revision`) and directory-`fsync` atomic saves. OTA updates check SHA-256 archives (with Node 1 proxying through Node 2), support offline wheelhouses and multi-version rollback, and wait for 60 s of live camera frames before confirming a build.
-
-Step through the verifier below to watch `rail_cart.v2` and `AutoDescentSafety.tla` keep Cart A and Cart B isolated under link, sensor, and interlock faults.
+A stop command can reach one cart while the other loses its connection. Step through a fault below. Watch the command, controller acknowledgement and evidence of standstill change independently for each cart.
 
 [[figure:stop-safety]]
 
+**Motion.** Cart A stops driving 0.16 m before its target to allow for braking. A laser window checks that it has stopped. Cart B has no independent motion sensor, so it stays at `controller_acked`. Monotonic clocks keep watchdogs independent of system time changes.
+
+**Storage.** The browser batches session edits over 1.5 seconds. Node 2 checks the expected revision before saving and signals conflicts to the operator. The interface uses generated types and validators for REST and WebSocket messages.
+
+**Updates.** Node 2 verifies packages and can proxy an update to Node 1. A new build must deliver live camera frames for 60 seconds before confirmation. Older builds remain available for rollback.
+
 ## The site and what I learned {#the-site}
 
-This site follows the same rule as the inspection hardware: no frontend framework, no npm packages, self-hosted fonts, and static HTML compiled by a short Node script from Markdown files. Every interactive diagram on these pages (from the linked spot lab and quality probes to the Huber two-point viewer, car-top clearance grid, shaft survey, defect playground, and cart safety stepper) is hand-built SVG and canvas running JavaScript ports of the repository code.
+The site builds from Markdown and JavaScript without npm dependencies. The diagrams use local SVG and canvas, with simulated data for the interactive examples. The shaft survey is archived for older sessions.
 
 Building an offline field tool taught me not to trust clean lab assumptions. In a real shaft, anything you assume about even lighting, steady vibration, synced clocks, clean Wi-Fi, or normalized model outputs will fail sooner or later. When a frame is clipped, stale, or occluded, the software has to name the limit and refuse to guess.

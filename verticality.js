@@ -756,12 +756,12 @@ draw();
 
 
 const RS = (() => {
-const DETECTION = {"min_contrast":25,"noise_k":6,"min_area":4,"max_area":6000,"max_aspect":3,"min_fill":0.3,"min_green_excess":10,"saturation_level":250,"max_saturated_frac":0.2,"min_halo_px":8,"track_gate_px":40,"max_competing_ratio":0.5,"local_bg":true,"chroma":true,"dark_edge":true};
+const DETECTION = {"min_contrast":25,"noise_k":6,"min_area":4,"max_area":6000,"max_aspect":3,"min_fill":0.3,"min_green_excess":10,"saturation_level":250,"max_saturated_frac":0.2,"min_halo_px":8,"track_gate_px":40,"max_competing_ratio":0.5,"local_bg":true,"dark_edge":true};
 const AVERAGING = {"window_sec":0.5,"min_samples":5,"mad_k":3.5,"mad_floor_px":0.5,"fine_mad_floor_px":0.2,"max_outlier_fraction":0.15,"max_std_px":2.5,"max_drift_px":2,"max_drift_rate_px_s":3.5,"min_span_sec":0.1,"drift_t":3,"tukey_c":4.685};
-const BEFORE_20 = {"detect":{"legacy":true,"local_bg":false,"chroma":false,"dark_edge":false},"average":{"mad_floor_px":0.1,"fine_mad_floor_px":0,"max_outlier_fraction":-1,"max_std_px":0,"max_drift_px":0,"max_drift_rate_px_s":0,"min_span_sec":0}};
-const BEFORE_25 = {"detect":{"local_bg":false,"chroma":false,"dark_edge":false},"average":{"mad_floor_px":0.1,"fine_mad_floor_px":0,"max_outlier_fraction":-1,"max_drift_rate_px_s":0,"min_span_sec":0}};
-const BEFORE_50 = {"detect":{"local_bg":false,"chroma":false,"dark_edge":false},"average":{"fine_mad_floor_px":0,"max_drift_rate_px_s":0,"min_span_sec":0}};
-const BEFORE_89 = {"detect":{"chroma":false},"average":{"fine_mad_floor_px":0,"max_drift_rate_px_s":0,"min_span_sec":0}};
+const BEFORE_20 = {"detect":{"legacy":true,"local_bg":false,"dark_edge":false},"average":{"mad_floor_px":0.1,"fine_mad_floor_px":0,"max_outlier_fraction":-1,"max_std_px":0,"max_drift_px":0,"max_drift_rate_px_s":0,"min_span_sec":0}};
+const BEFORE_25 = {"detect":{"local_bg":false,"dark_edge":false},"average":{"mad_floor_px":0.1,"fine_mad_floor_px":0,"max_outlier_fraction":-1,"max_drift_rate_px_s":0,"min_span_sec":0}};
+const BEFORE_50 = {"detect":{"local_bg":false,"dark_edge":false},"average":{"fine_mad_floor_px":0,"max_drift_rate_px_s":0,"min_span_sec":0}};
+const BEFORE_89 = {"detect":{},"average":{"fine_mad_floor_px":0,"max_drift_rate_px_s":0,"min_span_sec":0}};
 function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {
@@ -1036,81 +1036,13 @@ function detectSpot(img, prev = null, params = {}) {
   const rawW = new Float64Array(wn);
   const validM = new Uint8Array(wn);
   const coreM = new Uint8Array(wn);
-  let chromaGain = null;
-
-  if (p.chroma && !p.legacy) {
-    const rbWin = new Float64Array(wn), gWin = new Float64Array(wn), exWin = new Float64Array(wn);
-    const bgMask = new Uint8Array(wn);
-    let anyBg = false;
-    for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
-      const wi = ly * ww + lx, k = (ya + ly) * w + (xa + lx);
-      const gg = g[k], rb = 0.5 * (r[k] + b[k]), ex = gg - bgAt(k);
-      gWin[wi] = gg; rbWin[wi] = rb; exWin[wi] = ex;
-      if (labels[k] === best.label) coreM[wi] = 1;
-      if (labels[k] === 0 && ex < 0.5 * threshold) { bgMask[wi] = 1; anyBg = true; }
-    }
-    if (!anyBg) for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
-      const wi = ly * ww + lx;
-      if (labels[(ya + ly) * w + (xa + lx)] === 0) { bgMask[wi] = 1; anyBg = true; }
-    }
-    const unsatBg = [], fallbackBg = [];
-    if (anyBg) {
-      for (let wi = 0; wi < wn; wi++) {
-        if (!bgMask[wi] || rbWin[wi] < 10) continue;
-        fallbackBg.push(wi);
-        if (rbWin[wi] < 235 && gWin[wi] < 245) unsatBg.push(wi);
-      }
-    }
-    const refBg = unsatBg.length >= 8 ? unsatBg : fallbackBg;
-    const chromaNet = new Float64Array(wn);
-    if (refBg.length) {
-      const rbRef = percentile(refBg.map((wi) => rbWin[wi]), 75);
-      const brightFloor = Math.max(10, 0.6 * rbRef);
-      const brightBg = refBg.filter((wi) => rbWin[wi] >= brightFloor);
-      if (brightBg.length) {
-        const exCut = percentile(brightBg.map((wi) => exWin[wi]), 30);
-        const lim = Math.max(0, Math.min(0.1 * threshold, exCut));
-        const cleanBg = brightBg.filter((wi) => exWin[wi] <= lim);
-        const samp = cleanBg.length >= 4 ? cleanBg : brightBg;
-        chromaGain = Math.min(2, Math.max(0.5, median(samp.map((wi) => gWin[wi] / rbWin[wi]))));
-        for (let wi = 0; wi < wn; wi++) chromaNet[wi] = gWin[wi] - chromaGain * rbWin[wi];
-      }
-    }
-    if (chromaGain === null) {
-      const bgCh = [];
-      for (let wi = 0; wi < wn; wi++) if (bgMask[wi]) bgCh.push(gWin[wi] - rbWin[wi]);
-      const baseCh = bgCh.length ? median(bgCh) : 0;
-      for (let wi = 0; wi < wn; wi++) chromaNet[wi] = gWin[wi] - rbWin[wi] - baseCh;
-    }
-    const unsatCoreCh = [];
-    let hasSatCore = false, maxCoreEx = 0;
-    for (let wi = 0; wi < wn; wi++) {
-      if (!coreM[wi]) continue;
-      if (exWin[wi] > maxCoreEx) maxCoreEx = exWin[wi];
-      if (gWin[wi] >= p.saturation_level) hasSatCore = true;
-      else unsatCoreCh.push(chromaNet[wi]);
-    }
-    if (hasSatCore) {
-      const coreFloor = unsatCoreCh.length ? percentile(unsatCoreCh, 95) : maxCoreEx;
-      for (let wi = 0; wi < wn; wi++) if (coreM[wi] && gWin[wi] >= p.saturation_level && chromaNet[wi] < coreFloor) chromaNet[wi] = coreFloor;
-    }
-    let corePeak = 0;
-    for (let wi = 0; wi < wn; wi++) if (coreM[wi] && chromaNet[wi] > corePeak) corePeak = chromaNet[wi];
-    const cCut = Math.min(0.5 * threshold, 0.5 * Math.max(0, corePeak));
-    for (let wi = 0; wi < wn; wi++) {
-      rawW[wi] = chromaNet[wi] - cCut;
-      const ly = (wi / ww) | 0, lx = wi - ly * ww;
-      const lab = labels[(ya + ly) * w + (xa + lx)];
-      if (rawW[wi] > 0 && (lab === 0 || lab === best.label)) validM[wi] = 1;
-    }
-  } else {
-    for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
-      const wi = ly * ww + lx, k = (ya + ly) * w + (xa + lx);
-      const lab = labels[k];
-      if (lab === best.label) coreM[wi] = 1;
-      rawW[wi] = g[k] - bgAt(k) - 0.5 * threshold;
-      if (rawW[wi] > 0 && (lab === 0 || lab === best.label)) validM[wi] = 1;
-    }
+  // Match the current pixel-domain centroid after candidate selection.
+  for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
+    const wi = ly * ww + lx, k = (ya + ly) * w + (xa + lx);
+    const lab = labels[k];
+    if (lab === best.label) coreM[wi] = 1;
+    rawW[wi] = g[k] - bgAt(k) - 0.5 * threshold;
+    if (rawW[wi] > 0 && (lab === 0 || lab === best.label)) validM[wi] = 1;
   }
 
   // Keep only the strongest 8-connected weighted component overlapping the core.
@@ -1192,7 +1124,7 @@ function detectSpot(img, prev = null, params = {}) {
   return {
     x: sx / total, y: sy / total, bbox: best.bbox, area: best.area, peak: best.peak,
     halo: best.halo, saturated_frac: best.saturated_frac, saturated: best.saturated_frac > p.max_saturated_frac,
-    background: localBg, threshold, clipped, dark_edge_clipped: darkEdgeClip, chroma_gain: chromaGain,
+    background: localBg, threshold, clipped, dark_edge_clipped: darkEdgeClip,
     candidates: candidates.length, competing, tracked, usable: reject_reason === null, reject_reason, considered,
   };
 }
@@ -1507,7 +1439,7 @@ if (paper) {
     $("#lab-clear").disabled = !ref;
     const rows = spot
       ? [["Centroid", spot.x.toFixed(1) + ", " + spot.y.toFixed(1)], ["Error", Math.hypot(spot.x - st.x, spot.y - st.y).toFixed(3) + " px"],
-         ["WB gain", spot.chroma_gain != null ? spot.chroma_gain.toFixed(2) + "×" : "—"],
+         ["Background", spot.background.toFixed(1) + " DN"],
          ["Fit σ", fit ? fit.sigma.toFixed(2) + " px" : "—"], ["Saturated", Math.round(spot.saturated_frac * 100) + "%"], ["Halo", spot.halo + " px"]]
       : [["Spot", "none"]];
     $("#lab-read").innerHTML = rows.map(([k, v]) => "<dt>" + k + "</dt><dd>" + v + "</dd>").join("");
