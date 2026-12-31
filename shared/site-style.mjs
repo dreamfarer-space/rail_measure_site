@@ -1,5 +1,4 @@
-// 站点共用设计 token 与三栏版式：从 docs/intro/build.mjs 抽出，intro 与 features 共用。
-// 只放结构性样式；页面专属规则（如 .fig.iso 配色）留在各页 build.mjs。
+// Base styles shared by the five inspection pages.
 export const baseStyle = `
 /* 版式：左目录 168 · 正文 550 · 右旁注 168，三栏居中；窄屏只留正文，旁注随段落内联 */
 :root{

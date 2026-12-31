@@ -2070,6 +2070,56 @@ stage.addEventListener("keydown", (event) => {
 draw(pose[0], pose[1]);
 
 })();
+(function setupRefuge(root, presets, findBox) {
+
+  const select = root.querySelector("select");
+  const [range,blind] = root.querySelectorAll("input");
+  const status = root.querySelector('[role="status"]');
+  const messages = {
+    pass:"Preliminary fit · Every cell inside the green box has enough measured height.",
+    review:"Review · Every possible placement crosses an unknown cell.",
+    fail:"Insufficient space · Even with full visibility the box would not fit.",
+  };
+  function render() {
+    const h = Number(range.value);
+    const grid = Array.from({length:16}, () => Array.from({length:18}, (_,x) =>
+      x < 3 ? 300 : blind.checked && (x === 9 || x === 10) ? null : h));
+    const result = findBox(grid, presets[select.selectedIndex], select.selectedIndex === 2);
+    const {x,y,cols,rows} = result;
+    const cells = grid.flatMap((row,r) => row.map((value,c) =>
+      `<rect x="${c*10}" y="${r*10}" width="9" height="9" rx="1" fill="${value===null?'url(#blind)':c<3?'var(--muted)':'var(--rule)'}"/>`));
+    const box = result.status === "pass" ? `<rect x="${x*10+.5}" y="${y*10+.5}" width="${cols*10-2}" height="${rows*10-2}" stroke="var(--accent)" stroke-width="1.5" fill="var(--accent)" fill-opacity=".2"/>` : "";
+    root.querySelector("svg").innerHTML = `<defs><pattern id="blind" patternUnits="userSpaceOnUse" width="4" height="4"><path d="M0 4L4 0" stroke="#ce8526" stroke-width="1.6"/></pattern></defs>` + cells.join("") + box;
+    root.querySelector("output").textContent = h+" mm";
+    root.dataset.state = result.status;
+    status.textContent = messages[result.status];
+  }
+  root.addEventListener("input",render);
+  render();
+})(document.querySelector(".refuge"),[[500,700,1000],[400,500,2000],[500,600,800]],function findBox(grid, [w,d,h], anyFace = false) {
+  const orientations = [[w,d,h],[d,w,h]];
+  if (anyFace) orientations.push([w,h,d],[h,w,d],[d,h,w],[h,d,w]);
+  let review = false;
+  for (const [width,depth,height] of orientations) {
+    const cols = Math.ceil(width/50), rows = Math.ceil(depth/50);
+    for (let y=0; y+rows<=grid.length; y++) {
+      for (let x=0; x+cols<=grid[0].length; x++) {
+        let unknown = false, blocked = false;
+        for (let r=y; r<y+rows && !blocked; r++) {
+          for (let c=x; c<x+cols; c++) {
+            const value = grid[r][c];
+            if (value === null) unknown = true;
+            else if (value < height) { blocked = true; break; }
+          }
+        }
+        if (blocked) continue;
+        if (!unknown) return {status:"pass",x,y,cols,rows,height};
+        review = true;
+      }
+    }
+  }
+  return {status:review ? "review" : "fail"};
+});
 
 const SC = (() => {
 const CAR_TOP_Y = -1050, CLEAR_CFG = {"ransac_threshold_mm":15,"min_reference_points":150,"min_reference_inlier_ratio":0.6,"max_reference_rms_mm":12,"max_reference_tilt_deg":10,"grid_rows":6,"grid_cols":8,"min_cell_valid_ratio":0.3,"min_cell_above_points":5,"cell_percentile":5,"surface_margin_mm":30,"min_known_ratio":0.5,"min_range_mm":200,"max_range_mm":12000}, TWO_CFG = {"average_frames":10,"min_valid_frames":5,"min_valid_ratio":0.7,"max_trailing_invalid":3,"edge_depth_spread_mm":60,"edge_depth_spread_ratio":0.05,"min_roi_valid_ratio":0.3,"point_z_std_max_mm":20,"point_z_std_max_ratio":0.02,"mad_min_frames":6,"mad_sigma_floor_mm":5,"mad_sigma_floor_ratio":0.25,"mad_outlier_sigma":4,"huber_delta":1.345}, IMG = {"w":640,"h":400,"f":268.5}, POSE = {"pitch":5,"yaw":0,"at":[0,0,0]};

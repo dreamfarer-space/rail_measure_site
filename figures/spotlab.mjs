@@ -340,7 +340,7 @@ if (paper) {
     $("#lab-clear").disabled = !ref;
     const rows = spot
       ? [["Centroid", spot.x.toFixed(1) + ", " + spot.y.toFixed(1)], ["Error", Math.hypot(spot.x - st.x, spot.y - st.y).toFixed(3) + " px"],
-         ["WB gain", spot.chroma_gain != null ? spot.chroma_gain.toFixed(2) + "×" : "—"],
+         ["Background", spot.background.toFixed(1) + " DN"],
          ["Fit σ", fit ? fit.sigma.toFixed(2) + " px" : "—"], ["Saturated", Math.round(spot.saturated_frac * 100) + "%"], ["Halo", spot.halo + " px"]]
       : [["Spot", "none"]];
     $("#lab-read").innerHTML = rows.map(([k, v]) => "<dt>" + k + "</dt><dd>" + v + "</dd>").join("");

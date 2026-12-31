@@ -7,7 +7,7 @@ export const DETECTION = {
   min_contrast: 25, noise_k: 6, min_area: 4, max_area: 6000, max_aspect: 3, min_fill: 0.3,
   min_green_excess: 10, saturation_level: 250, max_saturated_frac: 0.2, min_halo_px: 8,
   track_gate_px: 40, max_competing_ratio: 0.5,
-  local_bg: true, chroma: true, dark_edge: true,
+  local_bg: true, dark_edge: true,
 };
 
 export const AVERAGING = {
@@ -22,19 +22,19 @@ export const AVERAGING = {
 // #50 added 4x morphological local background and dark paper-edge clip detection;
 // #89/#96 added chroma-gain centroid weights, min span, drift rate, and Tukey biweight mean.
 export const BEFORE_20 = {
-  detect: { legacy: true, local_bg: false, chroma: false, dark_edge: false },
+  detect: { legacy: true, local_bg: false, dark_edge: false },
   average: { mad_floor_px: 0.1, fine_mad_floor_px: 0, max_outlier_fraction: -1, max_std_px: 0, max_drift_px: 0, max_drift_rate_px_s: 0, min_span_sec: 0 },
 };
 export const BEFORE_25 = {
-  detect: { local_bg: false, chroma: false, dark_edge: false },
+  detect: { local_bg: false, dark_edge: false },
   average: { mad_floor_px: 0.1, fine_mad_floor_px: 0, max_outlier_fraction: -1, max_drift_rate_px_s: 0, min_span_sec: 0 },
 };
 export const BEFORE_50 = {
-  detect: { local_bg: false, chroma: false, dark_edge: false },
+  detect: { local_bg: false, dark_edge: false },
   average: { fine_mad_floor_px: 0, max_drift_rate_px_s: 0, min_span_sec: 0 },
 };
 export const BEFORE_89 = {
-  detect: { chroma: false },
+  detect: {},
   average: { fine_mad_floor_px: 0, max_drift_rate_px_s: 0, min_span_sec: 0 },
 };
 
@@ -231,8 +231,7 @@ function estimateLocalBg(g, w, h, maxArea) {
 
 /**
  * detect_spot(): local morphological opening background, size/shape/halo/colour gates,
- * tracking/energy selection, chroma-gain-compensated centroid weights (suppressing white
- * glare and ArUco black ink), and frame-edge + dark paper-edge clipping detection.
+ * tracking/energy selection, net green intensity weights and edge clipping detection.
  */
 export function detectSpot(img, prev = null, params = {}) {
   const p = { ...DETECTION, ...params };
@@ -334,81 +333,13 @@ export function detectSpot(img, prev = null, params = {}) {
   const rawW = new Float64Array(wn);
   const validM = new Uint8Array(wn);
   const coreM = new Uint8Array(wn);
-  let chromaGain = null;
-
-  if (p.chroma && !p.legacy) {
-    const rbWin = new Float64Array(wn), gWin = new Float64Array(wn), exWin = new Float64Array(wn);
-    const bgMask = new Uint8Array(wn);
-    let anyBg = false;
-    for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
-      const wi = ly * ww + lx, k = (ya + ly) * w + (xa + lx);
-      const gg = g[k], rb = 0.5 * (r[k] + b[k]), ex = gg - bgAt(k);
-      gWin[wi] = gg; rbWin[wi] = rb; exWin[wi] = ex;
-      if (labels[k] === best.label) coreM[wi] = 1;
-      if (labels[k] === 0 && ex < 0.5 * threshold) { bgMask[wi] = 1; anyBg = true; }
-    }
-    if (!anyBg) for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
-      const wi = ly * ww + lx;
-      if (labels[(ya + ly) * w + (xa + lx)] === 0) { bgMask[wi] = 1; anyBg = true; }
-    }
-    const unsatBg = [], fallbackBg = [];
-    if (anyBg) {
-      for (let wi = 0; wi < wn; wi++) {
-        if (!bgMask[wi] || rbWin[wi] < 10) continue;
-        fallbackBg.push(wi);
-        if (rbWin[wi] < 235 && gWin[wi] < 245) unsatBg.push(wi);
-      }
-    }
-    const refBg = unsatBg.length >= 8 ? unsatBg : fallbackBg;
-    const chromaNet = new Float64Array(wn);
-    if (refBg.length) {
-      const rbRef = percentile(refBg.map((wi) => rbWin[wi]), 75);
-      const brightFloor = Math.max(10, 0.6 * rbRef);
-      const brightBg = refBg.filter((wi) => rbWin[wi] >= brightFloor);
-      if (brightBg.length) {
-        const exCut = percentile(brightBg.map((wi) => exWin[wi]), 30);
-        const lim = Math.max(0, Math.min(0.1 * threshold, exCut));
-        const cleanBg = brightBg.filter((wi) => exWin[wi] <= lim);
-        const samp = cleanBg.length >= 4 ? cleanBg : brightBg;
-        chromaGain = Math.min(2, Math.max(0.5, median(samp.map((wi) => gWin[wi] / rbWin[wi]))));
-        for (let wi = 0; wi < wn; wi++) chromaNet[wi] = gWin[wi] - chromaGain * rbWin[wi];
-      }
-    }
-    if (chromaGain === null) {
-      const bgCh = [];
-      for (let wi = 0; wi < wn; wi++) if (bgMask[wi]) bgCh.push(gWin[wi] - rbWin[wi]);
-      const baseCh = bgCh.length ? median(bgCh) : 0;
-      for (let wi = 0; wi < wn; wi++) chromaNet[wi] = gWin[wi] - rbWin[wi] - baseCh;
-    }
-    const unsatCoreCh = [];
-    let hasSatCore = false, maxCoreEx = 0;
-    for (let wi = 0; wi < wn; wi++) {
-      if (!coreM[wi]) continue;
-      if (exWin[wi] > maxCoreEx) maxCoreEx = exWin[wi];
-      if (gWin[wi] >= p.saturation_level) hasSatCore = true;
-      else unsatCoreCh.push(chromaNet[wi]);
-    }
-    if (hasSatCore) {
-      const coreFloor = unsatCoreCh.length ? percentile(unsatCoreCh, 95) : maxCoreEx;
-      for (let wi = 0; wi < wn; wi++) if (coreM[wi] && gWin[wi] >= p.saturation_level && chromaNet[wi] < coreFloor) chromaNet[wi] = coreFloor;
-    }
-    let corePeak = 0;
-    for (let wi = 0; wi < wn; wi++) if (coreM[wi] && chromaNet[wi] > corePeak) corePeak = chromaNet[wi];
-    const cCut = Math.min(0.5 * threshold, 0.5 * Math.max(0, corePeak));
-    for (let wi = 0; wi < wn; wi++) {
-      rawW[wi] = chromaNet[wi] - cCut;
-      const ly = (wi / ww) | 0, lx = wi - ly * ww;
-      const lab = labels[(ya + ly) * w + (xa + lx)];
-      if (rawW[wi] > 0 && (lab === 0 || lab === best.label)) validM[wi] = 1;
-    }
-  } else {
-    for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
-      const wi = ly * ww + lx, k = (ya + ly) * w + (xa + lx);
-      const lab = labels[k];
-      if (lab === best.label) coreM[wi] = 1;
-      rawW[wi] = g[k] - bgAt(k) - 0.5 * threshold;
-      if (rawW[wi] > 0 && (lab === 0 || lab === best.label)) validM[wi] = 1;
-    }
+  // Match the current pixel-domain centroid after candidate selection.
+  for (let ly = 0; ly < wh; ly++) for (let lx = 0; lx < ww; lx++) {
+    const wi = ly * ww + lx, k = (ya + ly) * w + (xa + lx);
+    const lab = labels[k];
+    if (lab === best.label) coreM[wi] = 1;
+    rawW[wi] = g[k] - bgAt(k) - 0.5 * threshold;
+    if (rawW[wi] > 0 && (lab === 0 || lab === best.label)) validM[wi] = 1;
   }
 
   // Keep only the strongest 8-connected weighted component overlapping the core.
@@ -490,7 +421,7 @@ export function detectSpot(img, prev = null, params = {}) {
   return {
     x: sx / total, y: sy / total, bbox: best.bbox, area: best.area, peak: best.peak,
     halo: best.halo, saturated_frac: best.saturated_frac, saturated: best.saturated_frac > p.max_saturated_frac,
-    background: localBg, threshold, clipped, dark_edge_clipped: darkEdgeClip, chroma_gain: chromaGain,
+    background: localBg, threshold, clipped, dark_edge_clipped: darkEdgeClip,
     candidates: candidates.length, competing, tracked, usable: reject_reason === null, reject_reason, considered,
   };
 }

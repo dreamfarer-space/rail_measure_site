@@ -119,7 +119,7 @@ export const spatialCss = `
 @media (max-width:520px){.spx .side dl.s-read{grid-template-columns:auto minmax(0,1fr)}}
 `;
 
-const appHead = (mode) => `<header class="head"><div class="seg" aria-hidden="true"><span${mode === "two" ? ' class="on"' : ""}>Two points</span><span${mode === "clear" ? ' class="on"' : ""}>Car-top clearance</span></div><div class="badges"><span class="badge ok" data-k="depth">800P Depth</span><span class="badge">10.0 FPS</span></div></header>`;
+const appHead = (mode) => `<header class="head"><div class="seg"><span class="on">${mode === "two" ? "02 · Two points" : "01 · Depth samples"}</span></div><div class="badges"><span class="badge ok" data-k="depth">800P Depth</span><span class="badge">10.0 FPS</span></div></header>`;
 
 export const spatialTwoMarkup = `
 <div class="spx" data-spx="two" id="sp-two">
@@ -155,7 +155,7 @@ export const spatialClearMarkup = `
     <div><p class="lbl"><b>Shaft</b><span>same model · 1 grid square = 500 mm</span></p><svg class="iso3" data-k="iso" viewBox="0 0 400 380" role="img" aria-label="Shaft view: the reference patch on the car top and the lowest structure found in each grid cell"></svg></div>
     <div><p class="lbl"><b>Clearance profile</b><span>lowest per grid column</span></p><svg class="chart" data-k="chart" viewBox="0 0 400 260" role="img" aria-label="Lowest overhead profile across the width, unknown columns hatched"></svg></div>
   </div>
-  <div class="app" aria-label="Replica of the operator panel, car-top clearance mode">
+  <div class="app" aria-label="Illustrative depth grid before refuge search">
     <p class="lbl"><b>Operator panel</b><span>client SVG overlay · labels translated</span></p>
     <section class="app-card">${appHead("clear")}
       <p class="hintbar" data-k="hint">Box the flat car top, then box the structure above</p>

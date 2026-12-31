@@ -1,3 +1,4 @@
+import { findBox, presets } from "./figures/refuge.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -20,7 +21,6 @@ const pages = {
   defect: read("defect.html"),
   "how-i-built-it": read("how-i-built-it.html"),
 };
-const introHtml = read("intro/index.html");
 
 test("five pages are written", () => {
   assert.deepEqual(files.map((f) => f.split(/[\\/]/).pop()), [
@@ -32,7 +32,7 @@ test("every page has the five-item site nav, automatic OS color scheme, and curr
   assert.equal(VERSION, "1.0.9");
   for (const [slug, html] of Object.entries(pages)) {
     const nav = html.match(/<nav class="sites"[\s\S]*?<\/nav>/)[0];
-    for (const label of ["rail_measure", "Verticality", "Spatial measurement", "Defect recognition", "How I built it"]) {
+    for (const label of ["Overview", "Verticality", "Spatial measurement", "Defect recognition", "How I built it"]) {
       assert.ok(nav.includes(">" + label + "</a>"), `${slug} missing ${label}`);
     }
     assert.equal((nav.match(/aria-current="page"/g) || []).length, 1, slug);
@@ -45,19 +45,11 @@ test("every page has the five-item site nav, automatic OS color scheme, and curr
   }
 });
 
-test("Chinese overview intro/index.html is up to date, offline, and link-clean", () => {
-  assert.ok(introHtml.includes(`v${VERSION}`), "intro missing current version");
-  assert.ok(introHtml.includes("±2.0 mm"), "intro should use ±2.0 mm default tolerance");
-  assert.ok(!introHtml.includes("±3 mm"), "intro still mentions stale ±3 mm tolerance");
-  assert.ok(introHtml.includes("configs/config.pi-verticality.json"), "intro missing updated config path");
-  assert.ok(introHtml.includes("configs/config.pi-spatial-defect.json"), "intro missing updated node 2 config path");
-  assert.ok(!introHtml.includes("data-set-theme"), "intro must not include a manual theme switcher");
-  assert.ok(!introHtml.includes("theme-sw"), "intro must not include manual theme switcher styles");
-  assert.ok(introHtml.includes("prefers-color-scheme: dark"), "intro missing automatic OS color scheme");
-  assert.ok(!introHtml.includes("fonts.googleapis.com"), "intro must self-host fonts offline");
-  assert.ok(!introHtml.includes("../features/"), "intro still has broken ../features/ link");
-  for (const m of introHtml.matchAll(/(?:src|href)="((?!https?:|#|data:)[^"]+)"/g)) {
-    assert.ok(existsSync(join(HERE, "intro", m[1].split("?")[0])), `intro broken link: ${m[1]}`);
+test("only the English site is published", () => {
+  assert.ok(!existsSync(join(HERE, "intro", "index.html")));
+  for (const html of Object.values(pages)) {
+    assert.ok(html.includes('<html lang="en">'));
+    assert.doesNotMatch(html, /href="[^"]*intro\/|class="language"|hreflang="zh/i);
   }
 });
 
@@ -135,10 +127,16 @@ test("figure scripts are written, non-empty, and syntactically valid JS", () => 
   }
 });
 
-test("local links and images resolve", () => {
+test("local links, fragments and images resolve", () => {
   for (const [slug, html] of Object.entries(pages)) {
-    for (const m of html.matchAll(/(?:src|href)="((?!https?:|#|data:)[^"]+)"/g)) {
-      assert.ok(existsSync(join(HERE, m[1].split("?")[0])), `${slug}: ${m[1]}`);
+    for (const m of html.matchAll(/(?:src|href)="((?!https?:|data:)[^"]+)"/g)) {
+      const [url, hash] = m[1].split("#");
+      const file = url ? join(HERE,dirname(slug),url.split("?")[0]) : join(HERE,slug+".html");
+      assert.ok(existsSync(file), slug+" missing "+m[1]);
+      if (hash) {
+        const target = url ? readFileSync(file,"utf8") : html;
+        assert.ok(target.includes('id="'+hash+'"'), slug+" missing fragment "+m[1]);
+      }
     }
   }
 });
@@ -281,4 +279,54 @@ test("cart stop safety scenarios preserve TLA+ isolation and motion-proof invari
   const reset = SFTY.evaluateStep("estop_latch", 2).step;
   assert.equal(reset.cartA.latch, false);
   assert.equal(reset.cartB.latch, true);
+});
+
+test("overview exposes cart selection and a keyboard-accessible photo viewer", () => {
+  const html = pages.index;
+  assert.equal((html.match(/<button [^>]*data-cart=/g) || []).length, 2);
+  assert.ok(html.includes('<dialog class="photo-view"'));
+  assert.ok(html.includes('aria-haspopup="dialog"'));
+  assert.ok(html.includes('prefers-reduced-motion'));
+});
+
+test("spatial modes and historical examples remain distinct", () => {
+  const h = pages.spatial;
+  assert.ok(h.indexOf('id="clearance"') < h.indexOf('id="two-points"'));
+  assert.match(h, /<details class="archive">[\s\S]+?id="sp-shaft"[\s\S]+?<\/details>/);
+  assert.ok(h.includes("Live station capture and Cart B height fixes have been retired"));
+  assert.ok(h.includes('class="refuge"'));
+  assert.ok(h.includes('id="headroom"'));
+  for (const dims of presets) assert.ok(h.includes(dims.join(" × ")));
+});
+
+test("a measured fit takes priority over a blind candidate and insufficient height", () => {
+  const deck = Array.from({length:14}, () => Array(11).fill(1000));
+  for (const row of deck) row[0] = null;
+  assert.deepEqual(findBox(deck,presets[0]),{status:"pass",x:1,y:0,cols:10,rows:14,height:1000});
+  deck[0][1] = null;
+  assert.equal(findBox(deck,presets[0]).status,"review");
+  deck[6][5] = 999;
+  assert.equal(findBox(deck,presets[0]).status,"fail");
+  assert.equal(findBox(deck,[551,700,1000]).status,"fail");
+});
+
+test("only the legacy preset can rest on any face", () => {
+  const deck = Array.from({length:16}, () => Array(12).fill(500));
+  assert.equal(findBox(deck,presets[2]).status, "fail");
+  assert.equal(findBox(deck,presets[2],true).status, "pass");
+  deck[9][8] = null;
+  assert.equal(findBox(deck,presets[2],true).status, "review");
+});
+
+test("channel changes outside green do not shift an accepted spot centroid", async () => {
+  const S = await import("./figures/spotcore.mjs");
+  const frame = S.toU8(S.addSpot(S.paperFrame(), 320, 240, 6, [5,60,10]));
+  const a = S.detectSpot(frame);
+  for (let y=235; y<245; y++) for (let x=320; x<325; x++) {
+    frame.r[y*640+x] -= 20;
+    frame.b[y*640+x] -= 20;
+  }
+  const b = S.detectSpot(frame);
+  assert.ok(a.usable && b.usable);
+  assert.deepEqual([b.x,b.y],[a.x,a.y]);
 });

@@ -144,7 +144,7 @@ const select = (b, focus) => {
   if (focus) b.focus();
   img.src = "img/defect/" + b.dataset.file;
   img.alt = b.dataset.label;
-  cap.textContent = b.dataset.label + " · " + b.dataset.count + " training samples · sample " + b.dataset.source;
+  cap.textContent = b.dataset.label + " · " + b.dataset.count + " photos · " + b.dataset.source;
 };
 buttons.forEach((b, i) => {
   b.addEventListener("click", () => select(b, false));
