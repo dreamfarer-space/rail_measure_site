@@ -20,9 +20,7 @@ The model resizes the entire frame to 224 × 224 so components near the edges re
 
 ## Eight classes {#eight-classes}
 
-Select a class to see one field photograph. The number beside each label counts the reviewed photos in that class.
-
-[[figure:defect-gallery]]
+The model sorts each frame into one normal class and seven defect categories. The gallery below shows one reviewed field photograph per class.
 
 | Class identifier | Samples | Visual description | Typical inspection focus |
 |---|---:|---|---|
@@ -34,6 +32,8 @@ Select a class to see one field photograph. The number beside each label counts 
 | missing_loose_part | 10 | Missing fasteners, backed-out bolts, loose clips | Fishplate bolts, guide-clip assemblies |
 | wear | 9 | Localized metal loss, scoring, stepped wear | Rail working faces, guide-shoe liners |
 | clearance_engagement | 8 | Wrong mechanical spacing or misalignment | Guide-shoe clearance, interlocks, door sills |
+
+[[figure:defect-gallery]]
 
 ## Metrics {#metrics}
 

@@ -81,6 +81,17 @@ export const spatialCss = `
 .spx .nudge button{appearance:none;border:0;border-radius:6px;min-width:22px;padding:2px 6px;font-weight:550;font-size:10.5px;line-height:1.4;font-family:inherit;background:color-mix(in srgb,var(--a-text) 6%,transparent);color:var(--a-text);cursor:pointer}
 .spx .nudge button[aria-pressed="true"]{background:var(--a-accent-soft);color:var(--a-accent)}
 .spx .nudge .pos{margin-left:auto;font-family:var(--mono);color:var(--a-text-3)}
+.spx .actions{display:flex;gap:6px;padding:0 10px 10px}
+.spx .actions button{font-family:inherit;font-size:12px;font-weight:550;border-radius:6px;min-height:34px;padding:5px 12px;background:transparent;color:var(--a-text-2);cursor:pointer;border:1px solid var(--a-line)}
+.spx .actions button:first-child{flex:1;background:var(--a-accent-soft);color:var(--a-accent);border-color:transparent}
+.spx .actions button:enabled:hover{border-color:currentColor}
+.spx .actions button:disabled{opacity:.5;cursor:default}
+.spx [inert] .nudge{opacity:.6}
+@media(hover:none),(pointer:coarse){
+  .spx .actions button,.spx .nudge button{min-height:36px}
+  .spx .nudge button{min-width:30px}
+  .spx .nudge>span:first-child{display:none}
+}
 .spx .reading{padding:9px 10px;display:grid;gap:7px}
 .spx .reading .pl{font-size:10.5px;font-weight:550;color:var(--a-text-2)}
 .spx .reading .pv{font:600 22px/1.1 var(--mono);font-variant-numeric:tabular-nums}
@@ -121,6 +132,15 @@ export const spatialCss = `
 
 const appHead = (mode) => `<header class="head"><div class="seg"><span class="on">${mode === "two" ? "02 · Two points" : "01 · Depth samples"}</span></div><div class="badges"><span class="badge ok" data-k="depth">800P Depth</span><span class="badge">10.0 FPS</span></div></header>`;
 
+const readingPanel = `<section class="app-card grow">
+      <header class="head"><h5>Readings</h5><span class="eyebrow" data-k="state" role="status">Ready</span></header>
+      <div class="reading" data-k="reading"></div>
+      <div class="actions">
+        <button type="button" data-k="freeze" disabled>Freeze reading</button>
+        <button type="button" data-k="reset">Reset</button>
+      </div>
+    </section>`;
+
 export const spatialTwoMarkup = `
 <div class="spx" data-spx="two" id="sp-two">
   <div class="col">
@@ -135,7 +155,7 @@ export const spatialTwoMarkup = `
       <div class="nudge"><span>Nudge</span><button type="button" data-p="0" aria-pressed="true">P1</button><button type="button" data-p="1" aria-pressed="false">P2</button>
         <button type="button" data-d="-1,0" aria-label="Left 1 px">←</button><button type="button" data-d="0,-1" aria-label="Up 1 px">↑</button><button type="button" data-d="0,1" aria-label="Down 1 px">↓</button><button type="button" data-d="1,0" aria-label="Right 1 px">→</button><span class="pos" data-k="pos"></span></div>
     </section>
-    <section class="app-card grow"><header class="head"><h5>Readings</h5><span class="eyebrow" data-k="state">Ready</span></header><div class="reading" data-k="reading"></div></section>
+    ${readingPanel}
   </div>
   <div class="side">
     <p class="s-hint">Drag P1 or P2 on the live view</p>
@@ -161,7 +181,7 @@ export const spatialClearMarkup = `
       <p class="hintbar" data-k="hint">Box the flat car top, then box the structure above</p>
       <div class="stage" data-k="stage" tabindex="0" role="application" aria-label="Live view. Drag the blue reference box or the orange upper box; arrow keys move the selected box."><svg data-k="cam" viewBox="0 0 640 400"></svg></div>
     </section>
-    <section class="app-card grow"><header class="head"><h5>Readings</h5><span class="eyebrow" data-k="state">Ready</span></header><div class="reading" data-k="reading"></div></section>
+    ${readingPanel}
   </div>
   <div class="side">
     <p class="s-hint">Drag a box on the live view</p>
@@ -256,6 +276,31 @@ const fmt = (v) => Math.round(v).toLocaleString("en-US");
 const signed = (v) => (v >= 0 ? "+" : "−") + fmt(Math.abs(v));
 const local = (fig) => (k) => fig.querySelector('[data-k="' + k + '"]');
 
+function bindReading(root, endDrag, reset, draw) {
+  const $ = local(root);
+  const button = $("freeze");
+  const setFrozen = (value) => {
+    endDrag();
+    root.querySelector(".app-card").inert = value;
+    root.querySelectorAll(".side input").forEach(input => input.disabled = value);
+    button.textContent = value ? "Resume" : "Freeze reading";
+    if (value) {
+      $("state").textContent = "Frozen";
+      $("hint").textContent = "Reading frozen. Resume to make adjustments.";
+    }
+  };
+  button.addEventListener("click", () => {
+    const resume = root.querySelector(".app-card").inert;
+    setFrozen(!resume);
+    if (resume) draw();
+  });
+  $("reset").addEventListener("click", () => {
+    setFrozen(false);
+    reset();
+    draw();
+  });
+}
+
 // ---------------------------------------------------------------- two points
 const two = document.querySelector('[data-spx="two"]');
 if (two) {
@@ -264,6 +309,7 @@ if (two) {
   const camBg = camScene(scene);
   const isoBg = isoScene(scene) + isoCamera();
   const pts = [SC.project(CAM, [-90, -530, 2272]).slice(0, 2).map(Math.round), SC.project(CAM, [90, 610, 2272]).slice(0, 2).map(Math.round)];
+  const initial = pts.map(p => p.slice());
   let sel = 0, spike = false;
   const camSvg = $("cam"), stage = $("stage");
   const draw = () => {
@@ -277,6 +323,7 @@ if (two) {
     camSvg.innerHTML = camBg + ov;
     $("pos").textContent = "P" + (sel + 1) + " (" + s[0] + ", " + s[1] + ") px";
     const st = $("state");
+    $("freeze").disabled = !r.ok;
     const bad = (p) => !p.valid ? (p.reason === "thin" ? "no depth on a thin rope" : p.reason === "edge" ? "straddles an object edge (spread " + Math.round(p.spread) + " mm)" : p.reason === "sparse" ? "sparse ROI depth (<30%)" : p.reason === "range" ? "outside 0.2–12 m" : "no depth") : "";
     if (r.ok) {
       st.textContent = "Ready"; st.className = "eyebrow ok";
@@ -286,7 +333,7 @@ if (two) {
       st.textContent = "Rejected"; st.className = "eyebrow bad";
       $("reading").innerHTML = '<div><div class="pl">3D distance</div><div class="pv">—</div></div><ul class="warn">' + [r.p, r.q].map((p, i) => bad(p) ? '<li class="bad">P' + (i + 1) + ": " + bad(p) + "</li>" : "").join("") + "</ul>";
     }
-    $("hint").textContent = r.ok ? "Drag an endpoint or nudge it; confirm to freeze the reading" : "Move the point onto a flat textured surface away from depth edges";
+    $("hint").textContent = r.ok ? "Drag an endpoint or use the arrows to adjust it." : "Move the point onto a flat textured surface away from depth edges";
     let iso = isoBg;
     if (r.ok) {
       const A = r.p.p, B = r.q.p, K = [A[0], B[1], A[2]];
@@ -312,7 +359,7 @@ if (two) {
       (r.ok ? "<dt>Kept</dt><dd>" + r.keptCount + "/" + r.totalCount + " frames</dd><dt>Noise at P2</dt><dd>±" + (1.2e-6 * r.q.zc * r.q.zc).toFixed(1) + " mm</dd>" : "");
   };
   let queued = false;
-  const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
+  const schedule = () => { if (!queued) { $("freeze").disabled = true; queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
   const toPx = (ev) => { const r = camSvg.getBoundingClientRect(); return [Math.round(((ev.clientX - r.left) * W) / r.width), Math.round(((ev.clientY - r.top) * H) / r.height)]; };
   let drag = -1;
   stage.addEventListener("pointerdown", (ev) => {
@@ -340,6 +387,12 @@ if (two) {
   two.querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => { sel = +b.dataset.p; two.querySelectorAll("[data-p]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); schedule(); }));
   two.querySelectorAll("[data-d]").forEach((b) => b.addEventListener("click", (ev) => { const [dx, dy] = b.dataset.d.split(",").map(Number); nudge(dx, dy, ev.shiftKey ? 5 : 1); }));
   $("spike").addEventListener("change", (ev) => { spike = ev.target.checked; schedule(); });
+  bindReading(two, end, () => {
+    initial.forEach((p, i) => { pts[i] = p.slice(); });
+    sel = 0;
+    spike = $("spike").checked = false;
+    two.querySelectorAll("[data-p]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.p === sel)));
+  }, draw);
   draw();
 }
 
@@ -368,6 +421,7 @@ if (clr) {
     if (r.ok) { const p = SC.project(CAM, r.at); ov += '<path d="M' + f2(p[0] - 12) + " " + f2(p[1]) + "h24M" + f2(p[0]) + " " + f2(p[1] - 12) + 'v24" stroke="#fff" stroke-width="2.5"/>'; }
     camSvg.innerHTML = camBg + ov;
     const st = $("state");
+    $("freeze").disabled = !r.ok;
     const g = r.grid;
     const lo = 800, hi = 2400;
     const gridHtml = g ? '<div class="grid" style="grid-template-columns:repeat(' + g.cols + ',1fr)">' + g.states.map((row, i) => row.map((s, j) => {
@@ -383,7 +437,7 @@ if (clr) {
       st.textContent = "Rejected"; st.className = "eyebrow bad";
       $("reading").innerHTML = '<div><div class="pl">Minimum clearance</div><div class="pv">—</div></div><ul class="warn"><li class="bad">' + r.reason + "</li></ul>" + gridHtml;
     }
-    $("hint").textContent = r.ok ? "Confirm the reading, then mark the limiting obstruction and save" : r.code.startsWith("base") ? "Box only the flat car top" : "Box the shaft top, beams or other structure above";
+    $("hint").textContent = r.ok ? "Drag either box to sample a different region." : r.code.startsWith("base") ? "Box only the flat car top" : "Box the shaft top, beams or other structure above";
     let iso = isoBg;
     const b = boxes.base;
     const patch = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([u, v]) => SC.depthAt(scene, CAM, u, v, { noise: false }));
@@ -433,7 +487,7 @@ if (clr) {
       (ref ? "<dt>Plane inliers</dt><dd" + (ref.ratio < SC.CLEAR_CFG.min_reference_inlier_ratio ? ' class="bad"' : "") + ">" + Math.round(ref.ratio * 100) + "%</dd><dt>Plane RMS</dt><dd>" + ref.rms.toFixed(1) + " mm</dd><dt>Plane tilt</dt><dd" + (ref.tilt > SC.CLEAR_CFG.max_reference_tilt_deg ? ' class="bad"' : "") + ">" + ref.tilt.toFixed(1) + "°</dd>" : "");
   };
   let queued = false;
-  const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
+  const schedule = () => { if (!queued) { $("freeze").disabled = true; queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
   const toPx = (ev) => { const r = camSvg.getBoundingClientRect(); return [((ev.clientX - r.left) * W) / r.width, ((ev.clientY - r.top) * H) / r.height]; };
   const inside = (b, p) => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3];
   const move = (k, dx, dy) => {
@@ -468,6 +522,18 @@ if (clr) {
   $("glare").addEventListener("change", (ev) => { glare = ev.target.checked; rebuild(); schedule(); });
   $("flying").addEventListener("change", (ev) => { flying = ev.target.checked; rebuild(); schedule(); });
   $("wall").addEventListener("change", (ev) => { boxes.base = (ev.target.checked ? WALL : BASE0).slice(); sel = "base"; schedule(); });
+  bindReading(clr, end, () => {
+    boxes.base = BASE0.slice();
+    boxes.over = OVER0.slice();
+    sel = "over";
+    beam = Number(beamIn.defaultValue);
+    beamIn.value = beam;
+    beamOut.textContent = fmt(beam) + " mm";
+    glare = $("glare").checked = false;
+    flying = $("flying").checked = false;
+    $("wall").checked = false;
+    rebuild();
+  }, draw);
   beamOut.textContent = fmt(beam) + " mm";
   rebuild();
   draw();
