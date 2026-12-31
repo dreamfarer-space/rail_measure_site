@@ -32,7 +32,7 @@ test("every page has the five-item site nav, automatic OS color scheme, and curr
   assert.equal(VERSION, "1.0.9");
   for (const [slug, html] of Object.entries(pages)) {
     const nav = html.match(/<nav class="sites"[\s\S]*?<\/nav>/)[0];
-    for (const label of ["Overview", "Verticality", "Spatial measurement", "Defect recognition", "How I built it"]) {
+    for (const label of ["rail_measure", "Verticality", "Spatial measurement", "Defect recognition", "How I built it"]) {
       assert.ok(nav.includes(">" + label + "</a>"), `${slug} missing ${label}`);
     }
     assert.equal((nav.match(/aria-current="page"/g) || []).length, 1, slug);
@@ -41,6 +41,13 @@ test("every page has the five-item site nav, automatic OS color scheme, and curr
     assert.ok(!html.includes("rail_site_theme"), `${slug} must not persist manual theme state`);
     assert.ok(html.includes("prefers-color-scheme: dark"), `${slug} missing automatic OS color scheme`);
     assert.ok(html.includes(`v${VERSION}`), `${slug} missing v${VERSION}`);
+    assert.ok(html.includes('class="rail"') && html.includes('class="masthead"'));
+    for (const font of ["Cinzel", "Cormorant Garamond", "EB Garamond", "Crimson Pro", "Courier Prime"]) {
+      assert.ok(html.includes('font-family:"'+font+'"'), slug+" missing "+font);
+    }
+    for (const [,file] of html.matchAll(/url\((shared\/fonts\/[^)]+\.woff2)\)/g)) {
+      assert.ok(existsSync(join(HERE, file)), slug+" missing "+file);
+    }
     assert.ok(!html.includes("fonts.googleapis.com"), `${slug} must not depend on Google Fonts`);
   }
 });
@@ -281,9 +288,12 @@ test("cart stop safety scenarios preserve TLA+ isolation and motion-proof invari
   assert.equal(reset.cartB.latch, true);
 });
 
-test("overview exposes cart selection and a keyboard-accessible photo viewer", () => {
+test("overview retains the photo strip, paired carts and accessible photo viewer", () => {
   const html = pages.index;
-  assert.equal((html.match(/<button [^>]*data-cart=/g) || []).length, 2);
+  assert.equal((html.match(/aria-haspopup="dialog"/g) || []).length, 5);
+  assert.ok(html.includes('class="pair"'));
+  assert.ok(html.includes('aria-label="Cart A, verticality"'));
+  assert.ok(html.includes('aria-label="Cart B, spatial measurement"'));
   assert.ok(html.includes('<dialog class="photo-view"'));
   assert.ok(html.includes('aria-haspopup="dialog"'));
   assert.ok(html.includes('prefers-reduced-motion'));
@@ -296,6 +306,9 @@ test("spatial modes and historical examples remain distinct", () => {
   assert.ok(h.includes("Live station capture and Cart B height fixes have been retired"));
   assert.ok(h.includes('class="refuge"'));
   assert.ok(h.includes('id="headroom"'));
+  assert.ok(h.includes('data-reset>Reset'));
+  assert.equal((h.match(/data-k="freeze"/g) || []).length, 2);
+  assert.equal((h.match(/data-k="reset"/g) || []).length, 2);
   for (const dims of presets) assert.ok(h.includes(dims.join(" × ")));
 });
 

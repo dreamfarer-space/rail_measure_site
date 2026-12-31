@@ -1,10 +1,11 @@
 // Builds the five English pages of the rail_measure site from Markdown content.
 // Run: node build.mjs  →  index.html, verticality.html, spatial.html, defect.html, how-i-built-it.html
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { refugeCss, refugeMarkup, refugeScript } from "./figures/refuge.mjs";
-import { page, photos } from "./site.mjs";
+import { page } from "./site.mjs";
 import { spatialCss, spatialTwoMarkup, spatialClearMarkup, spatialScript } from "./figures/spatial.mjs";
 import { shaftCss, shaftMarkup, shaftScript } from "./figures/shaft.mjs";
 import { qualityCss, qualityMarkup, qualityScript } from "./figures/quality.mjs";
@@ -17,6 +18,7 @@ export const contentDir = process.env.RAIL_SITE_CONTENT || join(HERE, "content")
 const VERSION = readFileSync(join(HERE, "VERSION"), "utf8").trim();
 const fig = JSON.parse(readFileSync(join(HERE, "vendor", "verticality-embed.json"), "utf8"));
 const cartB = JSON.parse(readFileSync(join(HERE, "vendor", "spatial-embed.json"), "utf8"));
+const cartSvg = (name) => readFileSync(join(HERE, "vendor", name.split("/").pop()), "utf8");
 const samples = JSON.parse(readFileSync(join(HERE, "img", "defect", "index.json"), "utf8"));
 const LABEL_EN = {
   normal: "No visible defect",
@@ -119,9 +121,23 @@ export const FIGURES = {
 ${cartB.script}
 })();`,
   },
-  hardware: {
-    html: photos([["camera","Camera"],["pi","Edge node"],["jaw","Guide shoe"],["tracks","Tracks"],["target","Target"]],"img/photos"),
-    css:"",script:"",
+  robots: {
+    html: `<figure class="fig iso robots" data-theme="light"><div class="pair">
+<div><a href="verticality.html" aria-label="Cart A, verticality">${cartSvg("verticality/verticality-cart.svg")}</a><p><b>Cart A</b> · node 1 · verticality<span>target board, camera behind it, rangefinder below</span></p></div>
+<div><a href="spatial.html" aria-label="Cart B, spatial measurement">${cartSvg("spatial/spatial-cart.svg")}</a><p><b>Cart B</b> · node 2 · spatial and defects<span>depth camera on a pan and tilt servo head</span></p></div>
+</div></figure>
+<p class="fig-cap"><b>Two carts</b> · the same crawler: two timing-belt tracks clamp the rail blade, rollers run on its face and a jaw with amber pads holds the upper end; only the payload differs</p>`,
+    css: cartB.css.split(".sp-foot")[0] + `
+.robots .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.robots a{display:block;text-decoration:none}
+.robots svg{transition:transform .4s cubic-bezier(.32,.72,0,1)}
+.robots a:hover svg{transform:translateY(-3px)}
+.robots p{margin:4px 0 0;font-size:14.5px;line-height:1.4;color:var(--text-2)}
+.robots p b{font-weight:600;color:var(--ink)}
+.robots p span{display:block;font:italic 14px/1.4 var(--serif);color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.robots svg{transition:none}}
+`,
+    script: "",
   },
   "defect-lab": {
     html: `<figure class="fig">${defectLabMarkup}</figure>
@@ -141,7 +157,7 @@ ${cartB.script}
 .gallery .classes button[aria-checked="true"] small{color:inherit;opacity:.72}
 .gallery .sample{margin:0}
 .gallery .sample img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:10px;background:var(--well);box-shadow:0 0 0 1px var(--rule)}
-.gallery .sample figcaption{font:13px/1.55 var(--sans);color:var(--muted);margin-top:8px}
+.gallery .sample figcaption{font:italic 15px var(--serif);color:var(--muted);margin-top:8px}
 @media (max-width:560px){.gallery .classes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 `,
     script: `
@@ -311,12 +327,27 @@ function parseFrontmatter(raw) {
 const ORDER = ["index", "verticality", "spatial", "defect", "how-i-built-it"];
 
 const PAGES = {
-  index: { file: "index.html", nav: "rail_measure", current: "index.html", figures: ["hardware"] },
+  index: { file: "index.html", nav: "rail_measure", current: "index.html", figures: ["robots"], strip:true },
   verticality: { file: "verticality.html", nav: "Verticality", current: "verticality.html", figures: ["principle", "spotlab", "quality"] },
   spatial: { file: "spatial.html", nav: "Spatial measurement", current: "spatial.html", figures: ["cart-b", "refuge", "spatial-two", "spatial-clear", "shaft-station"] },
   defect: { file: "defect.html", nav: "Defect recognition", current: "defect.html", figures: ["defect-lab", "defect-gallery"] },
   "how-i-built-it": { file: "how-i-built-it.html", nav: "How I built it", current: "how-i-built-it.html", figures: ["stop-safety"] },
 };
+
+const parts = [
+  ["camera","Camera"], ["pi","Raspberry Pi"], ["jaw","Guide shoe"],
+  ["tracks","Tracks"], ["target","Target plate"],
+];
+const strip = `<div class="strip">${parts.map(([file,label]) =>
+  `<button type="button" aria-label="Enlarge ${label}" aria-haspopup="dialog"><img src="img/photos/${file}.jpg" alt="${label}"></button>`
+).join("")}</div>
+<dialog class="photo-view" aria-labelledby="photo-caption">
+  <img alt="">
+  <div><button type="button" data-step="-1" aria-label="Previous photo">←</button>
+  <span id="photo-caption" aria-live="polite"></span>
+  <button type="button" data-step="1" aria-label="Next photo">→</button>
+  <button type="button" aria-label="Close" data-close>×</button></div>
+</dialog>`;
 
 export function buildAll() {
   const written = [];
@@ -328,7 +359,12 @@ export function buildAll() {
     const extraCss = [...new Set(cfg.figures.map((k) => FIGURES[k].css))].join("\n");
     const extraScript = [...new Set(cfg.figures.flatMap((k) => FIGURES[k].script))].join("\n");
     const scriptFile = `${slug}.js`;
-    if (extraScript) writeFileSync(join(HERE, scriptFile), extraScript);
+    let scriptSrc = "";
+    if (extraScript) {
+      writeFileSync(join(HERE, scriptFile), extraScript);
+      const version = createHash("sha256").update(extraScript).digest("hex").slice(0, 12);
+      scriptSrc = `${scriptFile}?v=${version}`;
+    }
     const prevSlug = ORDER[idx - 1], nextSlug = ORDER[idx + 1];
     const prev = prevSlug ? [PAGES[prevSlug].file, PAGES[prevSlug].nav] : null;
     const next = nextSlug ? [PAGES[nextSlug].file, PAGES[nextSlug].nav] : null;
@@ -339,8 +375,8 @@ export function buildAll() {
       lede: inline(meta.lede || ""),
       meta: `<span>v${VERSION}</span>${(meta.meta || "").split("·").map((s) => s.trim()).filter((s) => s && !s.includes(`v${VERSION}`)).map((s) => `<span>${inline(s)}</span>`).join("")}`,
       toc,
-      body: html, version:VERSION, kicker:meta.kicker,
-      prev, next, current: cfg.current, extraCss, scriptSrc: extraScript ? scriptFile : "",
+      body: (cfg.strip ? strip : "") + html,
+      prev, next, current: cfg.current, extraCss, scriptSrc,
     });
     const path = join(HERE, cfg.file);
     writeFileSync(path, out);

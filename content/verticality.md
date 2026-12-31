@@ -2,13 +2,17 @@
 title: Verticality
 nav: Verticality
 kicker: Measurement 01
-lede: A fixed laser shines onto a moving target. The spot’s position reveals how far the rail shifts at each stop.
+lede: Optical plumb-line tracking measures elevator guide-rail verticality by projecting a stationary laser beam onto a traveling target paper watched from behind by a calibrated camera.
 meta: 0.5 s window · 0.256557 mm/px · ±2.0 mm default
 ---
 
 ## Principle {#principle}
 
-Move Cart A along the rail to compare its position with the 20 m reference. The camera looks through the target from below. A separate rangefinder measures height. The default screening limit is **±2.0 mm** on either axis.
+A laser emitter clamps at the top of the hoistway and points a plumb beam straight down along the guide rail. Cart A grips the rail with two timing-belt tracks and rides down it. On Cart A, a green acrylic plate faced with white target paper catches the beam, while an OAK-D Pro W camera looks at the back of the acrylic through a green narrowband filter. A downward USB laser rangefinder reads height continuously.
+
+Because the plumb beam stays still, any bend or joint step in the guide rail pushes Cart A and its target paper sideways across the beam. Tracking where the transmitted spot lands on the paper gives the horizontal rail offset at each height.
+
+The run starts by recording a datum (the drawing below uses 20 m) and taking stops on the way down. From those readings, the software computes horizontal shifts (dX and dY) against the datum and flags any stop past the screening limit, which defaults to **±2.0 mm** per axis (synced between Node 2 and the UI via `/api/config`, with an explicit `0.0 mm` setting kept intact).
 
 [[figure:principle]]
 

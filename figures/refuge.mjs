@@ -40,7 +40,10 @@ export function refugeMarkup() {
       </label>
       <label for="headroom">Overhead clearance <output for="headroom"></output></label>
       <input id="headroom" type="range" min="400" max="2300" step="50" value="1250">
-      <label><input type="checkbox"> Add a blind strip</label>
+      <div class="options">
+        <label><input type="checkbox"> Add a blind strip</label>
+        <button type="button" data-reset>Reset</button>
+      </div>
       <p role="status"></p>
     </div>
   </section>`;
@@ -71,22 +74,31 @@ function setupRefuge(root, presets, findBox) {
     status.textContent = messages[result.status];
   }
   root.addEventListener("input",render);
+  root.querySelector("[data-reset]").addEventListener("click", () => {
+    select.selectedIndex = 0;
+    range.value = range.defaultValue;
+    blind.checked = false;
+    render();
+  });
   render();
 }
 
 export const refugeScript = `(${setupRefuge})(document.querySelector(".refuge"),${JSON.stringify(presets)},${findBox});`;
 export const refugeCss = `
-.refuge{display:grid;grid-template-columns:1fr 1.1fr;gap:28px;align-items:center;border:1px solid var(--rule);border-radius:16px;background:var(--card);padding:24px;margin:26px 0 16px;font-size:14px}
-.refuge .plan{font-size:12px;color:var(--muted);text-align:center}
-.refuge .plan svg{display:block;width:100%;margin:0 auto 12px;max-width:286px}
-.refuge label{display:block;margin-bottom:16px;cursor:pointer}
-.refuge output{float:right;font:13px/1.8 var(--mono)}
-.refuge select,.refuge input[type=range]{width:100%;display:block;margin:5px 0 0;cursor:pointer}
-.refuge select{background:var(--well);padding:10px 6px;border:1px solid var(--rule);border-radius:7px;font-size:13px}
-.refuge input[type=range]{height:24px;margin:-12px 0 15px}
-.refuge input[type=checkbox]{margin:0 5px 0 0;vertical-align:middle;width:17px;height:17px}
-.refuge p{border-top:1px solid var(--rule);padding-top:15px;min-height:6em;line-height:1.5;margin:0}
-.refuge[data-state=pass] p{color:var(--accent)}
+.refuge{display:grid;grid-template-columns:1fr 1.1fr;gap:26px;align-items:center;border-block:1px solid var(--rule);padding:20px 0;margin:26px 0 16px;font-size:15px;line-height:1.4}
+.refuge .plan{font-size:13px;color:var(--text-2);text-align:center}
+.refuge .plan svg{display:block;width:100%;margin:0 auto 10px;max-width:286px}
 .refuge .controls{min-width:0}
-@media(max-width:680px){.refuge{grid-template-columns:minmax(0,1fr);gap:20px;padding:16px}.refuge .plan svg{max-width:220px}.refuge p{min-height:4.5em}}
+.refuge label,.refuge input,.refuge select{cursor:pointer;accent-color:var(--accent)}
+.refuge label,.refuge .options{display:flex;align-items:center;justify-content:space-between}
+.refuge .controls>label:first-child{display:block;margin-bottom:16px}
+.refuge output{font:13px/1.4 var(--mono)}
+.refuge select,.refuge input[type=range]{display:block;width:100%;margin:4px 0;height:30px}
+.refuge select,.refuge button{background:var(--ground);color:inherit;font:inherit;padding:0 8px;border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);border-radius:5px;height:38px;cursor:pointer}
+.refuge button:hover,.refuge select:hover{background:var(--well)}
+.refuge button{height:34px;padding:0 12px}
+.refuge input[type=checkbox]{margin:0 7px 0 0;width:16px;height:16px}
+.refuge p{border-top:1px solid var(--rule);padding-top:12px;min-height:5.5em;line-height:1.5;margin:14px 0 0}
+.refuge[data-state=pass] p{color:color-mix(in srgb,var(--accent) 75%,var(--ink))}
+@media(max-width:600px){.refuge{grid-template-columns:minmax(0,1fr);gap:20px;padding-bottom:8px}.refuge .plan svg{max-width:220px}}
 `;

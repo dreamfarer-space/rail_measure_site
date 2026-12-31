@@ -1,6 +1,6 @@
 # rail_measure_site
 
-Public documentation site for **rail_measure** (`v1.0.9`), an offline elevator guide-rail inspection system. Five English pages, built as static HTML with zero npm dependencies and system fonts.
+Public documentation site for **rail_measure** (`v1.0.9`), an offline elevator guide-rail inspection system. Five English pages, built as static HTML with zero npm dependencies and self-hosted fonts.
 
 Live: https://dreamfarer-space.github.io/rail_measure_site/
 
@@ -8,13 +8,13 @@ Live: https://dreamfarer-space.github.io/rail_measure_site/
 
 | File | Page | Interactive figures |
 |---|---|---|
-| `index.html` | rail_measure overview | Switchable annotated Cart A / Cart B drawings and hardware photos |
+| `index.html` | rail_measure overview | Cart A and Cart B side by side, hardware photo viewer |
 | `verticality.html` | Verticality measurement | Isometric plumb-line rig, linked Spot Lab (paper scenes + inline exposure bar), 8-probe Quality Gates (`#20`, `#25`, `#50`, `#89`) |
 | `spatial.html` | Spatial measurement | Mode 1 refuge box search, depth grid, Cart B gimbal and Mode 2 two-point Huber viewer. Historical survey in a collapsed archive |
 | `defect.html` | Defect recognition | Threshold & smoothing playground, 8-class field sample gallery |
 | `how-i-built-it.html` | How I built it | `rail_cart.v2` & TLA+ dual-cart stop stepper |
 
-The shared header and responsive reading layout follow the OS color scheme. Narrow layouts bring notes and controls into the main column.
+The original 168 px navigation, 550 px reading column and 168 px margin notes follow the OS color scheme. Narrow layouts bring notes and controls into the main column.
 
 ## Build
 
@@ -42,7 +42,7 @@ Sources:
 - `scripts/` — defect sample selection and resize scripts
 - `site.mjs` — page shell, navigation, table of contents, marginal notes
 - `shared/site-style.mjs` and `shared/layout.css` — shared base rules and responsive layout
-- `shared/overview.mjs` and `shared/interface.js` — cart drawings, navigation, photos and keyboard controls
+- `shared/interface.js` — photo viewer with keyboard navigation
 - `figures/refuge.mjs` — demonstration of the 50 mm footprint search with unknown cells
 - `vendor/` — prebuilt isometric embeds and cart SVGs
 - `img/defect/` — eight defect samples with source ids in `index.json`

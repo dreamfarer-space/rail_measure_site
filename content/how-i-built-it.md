@@ -2,7 +2,7 @@
 title: How I built it
 nav: How I built it
 kicker: Engineering notes
-lede: How synthetic camera frames exposed errors in spot tracking, and how I tested what happens when either cart loses contact.
+lede: Notes on building an offline inspection rig, breaking the early code with synthetic probes, proving state invariants with Z3 and TLA+, and making two-cart runs safe.
 meta: Synthetic probes · Formal verification · Cart safety
 ---
 
